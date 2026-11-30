@@ -55,25 +55,24 @@ impl Resolver {
         I: IntoIterator<Item = F>,
         F: Into<FamilyName>,
     {
-        let set = FamilySet(families.into_iter().map(|f| f.into()).collect());
-        let hash = self.families.hasher().hash_one(&set);
-        let sel = FamilySelector(hash | (1 << 63));
+        let mut set = FamilySet(families.into_iter().map(|f| f.into()).collect(), 0);
+        loop {
+            let hash = self.families.hasher().hash_one(&set);
+            let sel = FamilySelector(hash | (1 << 63));
 
-        match self.families.entry(sel) {
-            Entry::Vacant(entry) => {
-                entry.insert(set);
+            match self.families.entry(sel) {
+                Entry::Vacant(entry) => {
+                    entry.insert(set);
+                }
+                Entry::Occupied(entry) if *entry.get() == set => (),
+                Entry::Occupied(_) => {
+                    set.1 += 1;
+                    continue;
+                }
             }
-            Entry::Occupied(entry) => {
-                // Unlikely but possible case:
-                log::warn!(
-                    "Resolver::select_families: hash collision for family selector {set:?} and {:?}",
-                    entry.get()
-                );
-                // TODO: inject a random value into the FamilySet and rehash?
-            }
+
+            return sel;
         }
-
-        sel
     }
 
     /// Resolve families from a [`FamilySelector`]
@@ -117,7 +116,7 @@ impl<'a> From<&'a FamilyName> for QueryFamily<'a> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct FamilySet(Vec<FamilyName>);
+struct FamilySet(Vec<FamilyName>, usize);
 
 /// A (cached) family selector
 ///
