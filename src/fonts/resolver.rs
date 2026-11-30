@@ -63,6 +63,7 @@ impl Resolver {
             Entry::Vacant(entry) => {
                 entry.insert(set);
             }
+            Entry::Occupied(entry) if *entry.get() == set => (),
             Entry::Occupied(entry) => {
                 // Unlikely but possible case:
                 log::warn!(
