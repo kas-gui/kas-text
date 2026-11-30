@@ -26,7 +26,7 @@ shaping = ["dep:harfrust"]
 markdown = ["pulldown-cmark"]
 
 # Serialization is optionally supported for some types:
-serde = ["dep:serde", "bitflags/serde"]
+serde = ["dep:serde", "bitflags?/serde"]
 
 # Optional: load ab_glyph font face
 ab_glyph = ["dep:ab_glyph"]
@@ -35,11 +35,11 @@ ab_glyph = ["dep:ab_glyph"]
 swash = ["dep:swash"]
 
 # Provide high-level text API
-text = []
+text = ["dep:bitflags"]
 
 [dependencies]
 easy-cast = "0.7.0"
-bitflags = "2.4.2"
+bitflags = { version = "2.4.2", optional = true }
 smallvec = "1.6.1"
 tinyvec = { version = "1.9.0", features = ["alloc"] }
 unicode-bidi = "0.3.4"
