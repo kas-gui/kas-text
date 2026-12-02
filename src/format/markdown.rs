@@ -7,7 +7,7 @@
 
 use super::{Effect, EffectFlags, FontToken, FormattableText};
 use crate::conv::to_u32;
-use crate::fonts::{FamilySelector, FontSelector, FontStyle, FontWeight};
+use crate::fonts::{FamilySelector, FontSelector, FontStyle, FontWeight, Size};
 use pulldown_cmark::{Event, HeadingLevel, Tag, TagEnd};
 use std::fmt::Write;
 use std::iter::FusedIterator;
@@ -69,16 +69,16 @@ impl Markdown {
 pub struct FontTokenIter<'a> {
     index: usize,
     fmt: &'a [Fmt],
-    base_dpem: f32,
+    base_size: Size,
     base_font: FontSelector,
 }
 
 impl<'a> FontTokenIter<'a> {
-    fn new(fmt: &'a [Fmt], base_dpem: f32, base_font: FontSelector) -> Self {
+    fn new(fmt: &'a [Fmt], base_size: Size, base_font: FontSelector) -> Self {
         FontTokenIter {
             index: 0,
             fmt,
-            base_dpem,
+            base_size,
             base_font,
         }
     }
@@ -92,7 +92,7 @@ impl<'a> Iterator for FontTokenIter<'a> {
             let fmt = &self.fmt[self.index];
             self.index += 1;
             let start = fmt.start;
-            let dpem = self.base_dpem * fmt.rel_size;
+            let size = self.base_size * fmt.rel_size;
 
             let mut font = self.base_font;
             if fmt.bold {
@@ -104,7 +104,7 @@ impl<'a> Iterator for FontTokenIter<'a> {
             if fmt.monospace {
                 font.family = FamilySelector::MONOSPACE;
             }
-            Some(FontToken { start, font, dpem })
+            Some(FontToken { start, font, size })
         } else {
             None
         }
@@ -128,8 +128,8 @@ impl FormattableText for Markdown {
     }
 
     #[inline]
-    fn font_tokens(&self, dpem: f32, font: FontSelector) -> impl Iterator<Item = FontToken> {
-        FontTokenIter::new(&self.fmt, dpem, font)
+    fn font_tokens(&self, size: Size, font: FontSelector) -> impl Iterator<Item = FontToken> {
+        FontTokenIter::new(&self.fmt, size, font)
     }
 
     fn effect_tokens(&self) -> &[(u32, Effect)] {

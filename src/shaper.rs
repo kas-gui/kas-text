@@ -18,7 +18,7 @@
 //! This module *does not* perform line-breaking, wrapping or text reversal.
 
 use crate::conv::{DPU, to_u32, to_usize};
-use crate::fonts::{self, FaceId};
+use crate::fonts::{self, FaceId, Size};
 use crate::forme::RunSpecial;
 #[cfg(feature = "shaping")]
 use crate::util::icu_script_as_raw_tag;
@@ -92,7 +92,7 @@ pub(crate) struct GlyphRun {
     /// Range in source text
     pub range: Range,
     /// Font size (pixels/em)
-    pub dpem: f32,
+    pub size: Size,
     pub dpu: DPU,
 
     /// Font face identifier
@@ -235,7 +235,7 @@ impl GlyphRun {
 pub(crate) struct Input<'a> {
     /// Contiguous text
     pub text: &'a str,
-    pub dpem: f32,
+    pub size: Size,
     pub base_level: Level,
     pub level: Level,
     pub script: Script,
@@ -276,10 +276,10 @@ pub(crate) fn shape(
     let mut caret = 0.0;
 
     let face = fonts::library().get_face(face_id);
-    let dpu = face.dpu(input.dpem);
+    let dpu = face.dpu(input.size);
     let sf = face.scale_by_dpu(dpu);
 
-    if input.dpem >= 0.0 {
+    if input.size.is_valid() {
         #[cfg(feature = "shaping")]
         let r = shape_harfrust(sf.clone(), input, range, &mut breaks);
 
@@ -332,7 +332,7 @@ pub(crate) fn shape(
 
     GlyphRun {
         range,
-        dpem: input.dpem,
+        size: input.size,
         dpu,
         face_id,
         special,
@@ -510,7 +510,7 @@ fn shape_simple(
 /// Tests are extensions of those in `forme/text_runs.rs`.
 #[cfg(test)]
 mod test {
-    use crate::{Direction, FontToken, Forme};
+    use crate::{Direction, FontToken, Forme, fonts::Size};
     use std::iter;
     use std::ops::Range;
 
@@ -519,7 +519,7 @@ mod test {
     fn test_shaping(text: &str, dir: Direction, expected: Expected) {
         let fonts = iter::once(FontToken {
             start: 0,
-            dpem: 16.0,
+            size: Size::from_dpem(16.0),
             font: Default::default(),
         });
 

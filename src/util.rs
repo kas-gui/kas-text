@@ -7,6 +7,7 @@
 
 #[allow(unused)]
 use crate::Forme;
+use crate::fonts::Size;
 use crate::{Direction, fonts::FontSelector};
 use icu_properties::CodePointMapData;
 use icu_properties::props::{EnumeratedProperty, LineBreak};
@@ -47,11 +48,8 @@ pub struct FontToken {
     /// (Note that we use `u32` not `usize` since it can be assumed text length
     /// will never exceed `u32::MAX`.)
     pub start: u32,
-    /// Font size, in dots-per-em (pixel width of an 'M')
-    ///
-    /// This may be calculated from point size as `pt_size * dpp`, where `dpp`
-    /// is the number of pixels per point (see [`crate::fonts`] documentation).
-    pub dpem: f32,
+    /// Font size, in dots-per-em
+    pub size: Size,
     /// Font selector
     pub font: FontSelector,
 }

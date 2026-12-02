@@ -10,7 +10,7 @@
 
 use core::fmt;
 use easy_cast::Cast;
-use std::str::FromStr;
+use std::{ops::Mul, str::FromStr};
 
 /// Visual width of a font-- a relative change from the normal aspect
 /// ratio, typically in the 50% - 200% range.
@@ -488,8 +488,8 @@ impl PxSize {
     }
 
     /// Convert to dots-per-Em (aka physical pixels)
-    pub fn as_dpem(self, scale_factor: f32) -> f32 {
-        self.0 * scale_factor
+    pub fn scale_by(self, scale_factor: f32) -> Size {
+        Size(self.0 * scale_factor)
     }
 }
 
@@ -537,6 +537,13 @@ impl fmt::Display for PxSize {
     }
 }
 
+impl Mul<f32> for PxSize {
+    type Output = Self;
+    fn mul(self, rhs: f32) -> Self {
+        PxSize(self.0 * rhs)
+    }
+}
+
 /// Font size (relative or virtual pixels)
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub enum FontSize {
@@ -578,6 +585,57 @@ impl fmt::Display for FontSize {
             Self::Absolute(size) => size.fmt(f),
             Self::Relative(size) => write!(f, "{}%", size * 100.0),
         }
+    }
+}
+
+impl FontSize {
+    /// Convert to a virtual pixel size, using the given `base` size for relative variants
+    pub fn as_px(self, base: PxSize) -> PxSize {
+        match self {
+            Self::Absolute(size) => size,
+            Self::Relative(rel) => base * rel,
+        }
+    }
+
+    /// Convert to dots-per-Em (aka physical pixels), using the given `base` size
+    pub fn scale_by(self, base: PxSize, scale_factor: f32) -> Size {
+        self.as_px(base).scale_by(scale_factor)
+    }
+}
+
+/// Scaled font size aka "dpem"
+///
+/// Units: dots (i.e. physical pixels) per Em, also known as "dpem".
+///
+/// This type should not normally be serialized or constructed directly: it is
+/// recommended to specify sizes using [`FontSize`] or [`PxSize`] then convert
+/// using [`PxSize::scale_by`].
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub struct Size(f32);
+
+impl Size {
+    /// Whether this is considered a valid size
+    pub fn is_valid(self) -> bool {
+        self.0.is_finite() && self.0 > 0.0
+    }
+
+    /// Construct from dpem
+    ///
+    /// It is recommended to scale a [`PxSize`] or [`FontSize`] instead.
+    pub fn from_dpem(dpem: f32) -> Self {
+        Size(dpem)
+    }
+
+    /// Get the raw value (dpem)
+    pub fn dpem(self) -> f32 {
+        self.0
+    }
+}
+
+impl Mul<f32> for Size {
+    type Output = Self;
+    fn mul(self, rhs: f32) -> Self {
+        Size(self.0 * rhs)
     }
 }
 

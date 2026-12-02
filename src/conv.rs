@@ -31,6 +31,8 @@ pub fn to_usize(x: u32) -> usize {
 }
 
 /// Scale factor: pixels per font unit
+///
+/// This size is font-specific, thus likely of no interest externally.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DPU(pub f32);
 

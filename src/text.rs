@@ -5,7 +5,7 @@
 
 //! Text object
 
-use crate::fonts::{FontSelector, NoFontMatch};
+use crate::fonts::{FontSelector, NoFontMatch, Size};
 use crate::format::FormattableText;
 use crate::forme::{Forme, MarkerPosIter, NotReady};
 use crate::{Align, Direction, GlyphRun, Line, Status, Vec2};
@@ -35,9 +35,9 @@ use std::num::NonZeroUsize;
 /// text.prepare().unwrap();
 ///
 /// for run in text.runs(Vec2::ZERO).unwrap() {
-///     let (face, dpem) = (run.face_id(), run.dpem());
+///     let (face, size) = (run.face_id(), run.size());
 ///     for glyph in run.glyphs() {
-///         println!("{face:?} - {dpem}px - {glyph:?}");
+///         println!("{face:?} - {size:?} - {glyph:?}");
 ///     }
 /// }
 /// ```
@@ -46,7 +46,7 @@ pub struct Text<T: FormattableText + ?Sized> {
     /// Bounds to use for alignment
     bounds: Vec2,
     font: FontSelector,
-    dpem: f32,
+    size: Size,
     wrap_width: f32,
     /// Alignment (`horiz`, `vert`)
     ///
@@ -61,24 +61,17 @@ pub struct Text<T: FormattableText + ?Sized> {
     text: T,
 }
 
-impl<T: Default + FormattableText> Default for Text<T> {
-    #[inline]
-    fn default() -> Self {
-        Text::new(T::default())
-    }
-}
-
 /// Constructors and other methods requiring `T: Sized`
 impl<T: FormattableText> Text<T> {
     /// Construct from a text model
     ///
     /// This struct must be made ready for usage by calling [`Text::prepare`].
     #[inline]
-    pub fn new(text: T) -> Self {
+    pub fn new(text: T, size: Size) -> Self {
         Text {
             bounds: Vec2::INFINITY,
             font: FontSelector::default(),
-            dpem: 16.0,
+            size,
             wrap_width: f32::INFINITY,
             align: Default::default(),
             direction: Direction::default(),
@@ -186,39 +179,24 @@ impl<T: FormattableText + ?Sized> Text<T> {
         }
     }
 
-    /// Get the default font size (pixels)
+    /// Get the font size (physical pixels)
+    ///
+    /// Note: formatting tokens may adjust or replace font size; this is the
+    /// "base" font size for the `Text`.
     #[inline]
-    pub fn font_size(&self) -> f32 {
-        self.dpem
+    pub fn font_size(&self) -> Size {
+        self.size
     }
 
-    /// Set the default font size (pixels)
-    ///
-    /// This is a scaling factor used to convert font sizes, with units
-    /// `pixels/Em`. Equivalently, this is the line-height in pixels.
-    /// See [`crate::fonts`] documentation.
-    ///
-    /// To calculate this from text size in Points, use `dpem = dpp * pt_size`
-    /// where the dots-per-point is usually `dpp = scale_factor * 96.0 / 72.0`
-    /// on PC platforms, or `dpp = 1` on MacOS (or 2 for retina displays).
+    /// Set the font size (pixels)
     ///
     /// It is necessary to [`prepare`][Self::prepare] the text after calling this.
     #[inline]
-    pub fn set_font_size(&mut self, dpem: f32) {
-        if dpem != self.dpem {
-            self.dpem = dpem;
+    pub fn set_font_size(&mut self, size: Size) {
+        if size != self.size {
+            self.size = size;
             self.set_max_status(Status::Empty);
         }
-    }
-
-    /// Set font size
-    ///
-    /// This is an alternative to [`Text::set_font_size`]. It is assumed
-    /// that 72 Points = 1 Inch and the base screen resolution is 96 DPI.
-    /// (Note: MacOS uses a different definition where 1 Point = 1 Pixel.)
-    #[inline]
-    pub fn set_font_size_pt(&mut self, pt_size: f32, scale_factor: f32) {
-        self.set_font_size(pt_size * scale_factor * (96.0 / 72.0));
     }
 
     /// Get the base text direction
@@ -384,7 +362,7 @@ impl<T: FormattableText + ?Sized> Text<T> {
             Status::Empty => self
                 .forme
                 .set_text(self.text.as_str(), self.direction)
-                .with_tokens(self.text.font_tokens(self.dpem, self.font), true)?,
+                .with_tokens(self.text.font_tokens(self.size, self.font), true)?,
             _ => (),
         }
 

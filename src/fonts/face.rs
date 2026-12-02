@@ -5,7 +5,7 @@
 
 //! Font library
 
-use crate::fonts::ScaledFace;
+use crate::fonts::{ScaledFace, Size};
 use crate::{DPU, GlyphId};
 use easy_cast::Cast;
 use fontique::{Blob, Charmap, QueryFont, Synthesis};
@@ -276,34 +276,19 @@ impl Face {
         self.charmap.map(code_point as u32).map(GlyphId::new)
     }
 
-    /// Convert `dpem` to `dpu`
-    ///
-    /// Output: a font-specific scale.
-    ///
-    /// Input: `dpem` is pixels/em
-    ///
-    /// ```none
-    /// dpem
-    ///   = pt_size × dpp
-    ///   = pt_size × dpi / 72
-    ///   = pt_size × scale_factor × (96 / 72)
-    /// ```
+    /// Convert a `size` (dpem) to the font-specific DPU
     #[inline]
-    pub fn dpu(&self, dpem: f32) -> DPU {
-        DPU(dpem * self.ems_per_unit)
+    pub fn dpu(&self, size: Size) -> DPU {
+        DPU(size.dpem() * self.ems_per_unit)
     }
 
     /// Get a scaled reference
-    ///
-    /// Units: `dpem` is dots (pixels) per Em (module documentation).
     #[inline]
-    pub fn scale_by_dpem(&self, dpem: f32) -> ScaledFace<'_> {
-        self.scale_by_dpu(self.dpu(dpem))
+    pub fn scale_by(&self, size: Size) -> ScaledFace<'_> {
+        self.scale_by_dpu(self.dpu(size))
     }
 
     /// Get a scaled reference
-    ///
-    /// Units: `dpu` is dots (pixels) per font-unit (see module documentation).
     #[inline]
     pub fn scale_by_dpu(&self, dpu: DPU) -> ScaledFace<'_> {
         let hmtx = self.font.hmtx().unwrap();

@@ -14,7 +14,7 @@
 //! - [`PxSize`]: a size in virtual pixels (e.g. `16px`); this is
 //!   serializable and convertible to and from physical sizes (assumes 96 DPI)
 //! - [`FontSize`]: either a [`PxSize`] or a relative size; this is serializable
-//! - "dpem": dots-per-Em also known as physical pixels per Em
+//! - [`Size`]: a size in physical pixels, aka "dpem" (dots-per-Em)
 //! - [`DPU`](crate::DPU): pixels per internal font unit
 
 mod attributes;
