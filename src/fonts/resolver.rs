@@ -77,10 +77,8 @@ impl Resolver {
     pub fn resolve_families(&self, selector: &FamilySelector) -> Option<FamilySet> {
         if let Some(gf) = selector.as_generic() {
             Some(FamilySet(smallvec![FamilyName::Generic(gf)]))
-        } else if let Some(set) = self.families.get(selector) {
-            Some(set.0.clone())
         } else {
-            None
+            self.families.get(selector).map(|set| set.0.clone())
         }
     }
 }
@@ -140,16 +138,6 @@ impl FamilySet {
         self.try_as_selector()
             .unwrap_or_else(|| resolver.select_families(self.clone()))
     }
-
-    /// Iterate over family names
-    pub fn iter(&self) -> impl Iterator<Item = &FamilyName> {
-        self.0.iter()
-    }
-
-    /// Convert into a draining iterator
-    pub fn into_iter(self) -> impl Iterator<Item = FamilyName> {
-        self.0.into_iter()
-    }
 }
 
 impl From<FamilyName> for FamilySet {
@@ -167,6 +155,21 @@ impl From<GenericFamily> for FamilySet {
 impl FromIterator<FamilyName> for FamilySet {
     fn from_iter<I: IntoIterator<Item = FamilyName>>(iter: I) -> Self {
         FamilySet(iter.into_iter().collect())
+    }
+}
+
+impl std::ops::Deref for FamilySet {
+    type Target = [FamilyName];
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl IntoIterator for FamilySet {
+    type Item = FamilyName;
+    type IntoIter = smallvec::IntoIter<[FamilyName; 1]>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
     }
 }
 
