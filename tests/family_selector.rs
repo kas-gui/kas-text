@@ -36,19 +36,16 @@ fn select_families() {
     ];
     let families: FamilySet = names.clone().into_iter().collect();
     let selector = resolver.select_families(families.clone());
-    assert_eq!(resolver.select_families(families), selector);
-    assert_eq!(resolver.resolve_families(&selector), names);
+    assert_eq!(resolver.select_families(families.clone()), selector);
+    assert_eq!(resolver.resolve_families(&selector), Some(families));
 
-    let reversed: FamilySet = names.clone().into_iter().rev().collect();
-    let other = resolver.select_families(reversed);
+    let reversed: FamilySet = names.into_iter().rev().collect();
+    let other = resolver.select_families(reversed.clone());
     assert_ne!(other, selector);
-    assert_eq!(
-        resolver.resolve_families(&other),
-        names.into_iter().rev().collect::<Vec<_>>()
-    );
+    assert_eq!(resolver.resolve_families(&other), Some(reversed));
     assert_eq!(
         resolver.resolve_families(&FamilySelector::SERIF),
-        vec![FamilyName::Generic(GenericFamily::Serif)]
+        Some(FamilySet::from(FamilyName::Generic(GenericFamily::Serif)))
     );
 }
 
@@ -59,15 +56,12 @@ fn family_set_iterator() {
         FamilyName::Generic(GenericFamily::Serif),
         FamilyName::Named("Last".into()),
     ];
-    let mut families: FamilySet = names.clone().into_iter().collect();
-    assert_eq!(families.size_hint(), (3, Some(3)));
-    assert_eq!(families.next(), Some(names[0].clone()));
-    assert_eq!(families.size_hint(), (2, Some(2)));
-    assert_eq!(families.collect::<Vec<_>>(), names[1..]);
-
-    let mut empty: FamilySet = std::iter::empty().collect();
-    assert_eq!(empty.next(), None);
-    assert_eq!(empty.next(), None);
+    let families: FamilySet = names.clone().into_iter().collect();
+    let mut iter = families.into_iter();
+    assert_eq!(iter.size_hint(), (3, Some(3)));
+    assert_eq!(iter.next(), Some(names[0].clone()));
+    assert_eq!(iter.size_hint(), (2, Some(2)));
+    assert_eq!(iter.collect::<Vec<_>>(), names[1..]);
 }
 
 #[test]
@@ -76,7 +70,7 @@ fn family_set_as_selector() {
     let generic = FamilySet::from(FamilyName::Generic(GenericFamily::Serif));
     assert_eq!(generic.try_as_selector(), Some(FamilySelector::SERIF));
     assert_eq!(
-        generic.as_selector_with_resolver(&mut resolver),
+        generic.resolve_as_selector(&mut resolver),
         FamilySelector::SERIF
     );
 
@@ -92,12 +86,9 @@ fn family_set_as_selector() {
         std::iter::empty().collect(),
     ] {
         assert_eq!(families.try_as_selector(), None);
-        let selector = families.as_selector_with_resolver(&mut resolver);
+        let selector = families.resolve_as_selector(&mut resolver);
         assert_eq!(selector.as_generic(), None);
-        assert_eq!(families.as_selector_with_resolver(&mut resolver), selector);
-        assert_eq!(
-            resolver.resolve_families(&selector),
-            families.collect::<Vec<_>>()
-        );
+        assert_eq!(families.resolve_as_selector(&mut resolver), selector);
+        assert_eq!(resolver.resolve_families(&selector), families.into());
     }
 }

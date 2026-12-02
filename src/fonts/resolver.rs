@@ -13,7 +13,7 @@ use fontique::{
     SourceCache,
 };
 use log::debug;
-use smallvec::SmallVec;
+use smallvec::{SmallVec, smallvec};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::hash::{BuildHasher, Hash};
@@ -72,14 +72,15 @@ impl Resolver {
 
     /// Resolve families from a [`FamilySelector`]
     ///
-    /// Returns an empty [`Vec`] on error.
-    pub fn resolve_families(&self, selector: &FamilySelector) -> Vec<FamilyName> {
+    /// Returns `None` on error. This should be impossible without unsafely
+    /// coercing invalid bit values into a [`FamilySelector`].
+    pub fn resolve_families(&self, selector: &FamilySelector) -> Option<FamilySet> {
         if let Some(gf) = selector.as_generic() {
-            vec![FamilyName::Generic(gf)]
+            Some(FamilySet(smallvec![FamilyName::Generic(gf)]))
         } else if let Some(set) = self.families.get(selector) {
-            set.0.0.to_vec()
+            Some(set.0.clone())
         } else {
-            vec![]
+            None
         }
     }
 }
@@ -123,6 +124,9 @@ pub struct FamilySet(SmallVec<[FamilyName; 1]>);
 
 impl FamilySet {
     /// Create a selector directly for a supported single generic family.
+    ///
+    /// Select generic families may be converted into a [`FamilySelector`]
+    /// directly. For other cases use [`Self::resolve_as_selector`].
     pub fn try_as_selector(&self) -> Option<FamilySelector> {
         if let [FamilyName::Generic(generic)] = self.0.as_slice() {
             FamilySelector::try_from_generic(*generic)
@@ -132,9 +136,19 @@ impl FamilySet {
     }
 
     /// Create a selector, using the supplied resolver when necessary.
-    pub fn as_selector_with_resolver(&self, resolver: &mut Resolver) -> FamilySelector {
+    pub fn resolve_as_selector(&self, resolver: &mut Resolver) -> FamilySelector {
         self.try_as_selector()
             .unwrap_or_else(|| resolver.select_families(self.clone()))
+    }
+
+    /// Iterate over family names
+    pub fn iter(&self) -> impl Iterator<Item = &FamilyName> {
+        self.0.iter()
+    }
+
+    /// Convert into a draining iterator
+    pub fn into_iter(self) -> impl Iterator<Item = FamilyName> {
+        self.0.into_iter()
     }
 }
 
@@ -150,27 +164,11 @@ impl FromIterator<FamilyName> for FamilySet {
     }
 }
 
-impl Iterator for FamilySet {
-    type Item = FamilyName;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.0.is_empty() {
-            None
-        } else {
-            Some(self.0.remove(0))
-        }
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let len = self.0.len();
-        (len, Some(len))
-    }
-}
-
 /// A (cached) family selector
 ///
-/// This may be constructed directly for some generic families; for other
-/// families use [`Resolver::select_families`].
+/// Select generic family variants are represented directly. Other font family
+/// sets are represented through a cached set in [`Resolver`]; construct
+/// instances through [`Resolver::select_families`].
 ///
 /// This is a small, `Copy` type (a newtype over `u64`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
