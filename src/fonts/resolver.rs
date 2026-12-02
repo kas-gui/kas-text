@@ -118,11 +118,25 @@ impl<'a> From<&'a FamilyName> for QueryFamily<'a> {
 /// zero or multiple families as an array of strings. Deserialization accepts
 /// either form and requires a self-describing format. Generic names are
 /// interpreted as in [`FamilyName`].
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct FamilySet(
-    /// Families in preference order.
-    pub SmallVec<[FamilyName; 1]>,
-);
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FamilySet(SmallVec<[FamilyName; 1]>);
+
+impl FamilySet {
+    /// Create a selector directly for a supported single generic family.
+    pub fn try_as_selector(&self) -> Option<FamilySelector> {
+        if let [FamilyName::Generic(generic)] = self.0.as_slice() {
+            FamilySelector::try_from_generic(*generic)
+        } else {
+            None
+        }
+    }
+
+    /// Create a selector, using the supplied resolver when necessary.
+    pub fn as_selector_with_resolver(&self, resolver: &mut Resolver) -> FamilySelector {
+        self.try_as_selector()
+            .unwrap_or_else(|| resolver.select_families(self.clone()))
+    }
+}
 
 impl From<FamilyName> for FamilySet {
     fn from(family: FamilyName) -> Self {
@@ -133,6 +147,23 @@ impl From<FamilyName> for FamilySet {
 impl FromIterator<FamilyName> for FamilySet {
     fn from_iter<I: IntoIterator<Item = FamilyName>>(iter: I) -> Self {
         FamilySet(iter.into_iter().collect())
+    }
+}
+
+impl Iterator for FamilySet {
+    type Item = FamilyName;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.0.is_empty() {
+            None
+        } else {
+            Some(self.0.remove(0))
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.0.len();
+        (len, Some(len))
     }
 }
 

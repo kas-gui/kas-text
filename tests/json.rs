@@ -121,7 +121,10 @@ fn family_names() {
 
 #[test]
 fn family_sets() {
-    test(FamilySet::default(), "[]");
+    test(
+        std::iter::empty::<FamilyName>().collect::<FamilySet>(),
+        "[]",
+    );
     test(
         FamilySet::from(FamilyName::Named("Times New Roman".into())),
         "\"Times New Roman\"",
