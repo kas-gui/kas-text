@@ -158,6 +158,12 @@ impl From<FamilyName> for FamilySet {
     }
 }
 
+impl From<GenericFamily> for FamilySet {
+    fn from(family: GenericFamily) -> Self {
+        FamilySet(SmallVec::from_buf([family.into()]))
+    }
+}
+
 impl FromIterator<FamilyName> for FamilySet {
     fn from_iter<I: IntoIterator<Item = FamilyName>>(iter: I) -> Self {
         FamilySet(iter.into_iter().collect())
