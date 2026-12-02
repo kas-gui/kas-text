@@ -493,7 +493,7 @@ impl PxSize {
     }
 }
 
-#[derive(thiserror::Error, Debug)]
+#[derive(thiserror::Error, Debug, PartialEq, Eq)]
 pub enum ParseSizeError {
     #[error("no suffix found")]
     NoSuffix,
@@ -551,6 +551,12 @@ pub enum FontSize {
     Absolute(PxSize),
     /// This value may be multiplied by some (here unspecified) base or parent size
     Relative(f32),
+}
+
+impl From<PxSize> for FontSize {
+    fn from(size: PxSize) -> Self {
+        FontSize::Absolute(size)
+    }
 }
 
 /// Support parsing text
