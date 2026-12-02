@@ -588,7 +588,7 @@ mod serde_impls {
 
     impl ser::Serialize for FontWidth {
         fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-            ser.serialize_str(&format!("{}", self))
+            ser.serialize_str(&self.to_string())
         }
     }
 
@@ -614,7 +614,7 @@ mod serde_impls {
 
     impl ser::Serialize for FontWeight {
         fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-            ser.serialize_str(&format!("{}", self))
+            ser.serialize_str(&self.to_string())
         }
     }
 
@@ -640,7 +640,7 @@ mod serde_impls {
 
     impl ser::Serialize for FontStyle {
         fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-            ser.serialize_str(&format!("{}", self))
+            ser.serialize_str(&self.to_string())
         }
     }
 
@@ -657,6 +657,56 @@ mod serde_impls {
                 fn visit_str<E: de::Error>(self, s: &str) -> Result<FontStyle, E> {
                     FontStyle::parse(s)
                         .ok_or_else(|| de::Error::invalid_value(de::Unexpected::Str(s), &self))
+                }
+            }
+
+            de.deserialize_str(Visitor)
+        }
+    }
+
+    impl ser::Serialize for PxSize {
+        fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+            ser.serialize_str(&self.to_string())
+        }
+    }
+
+    impl<'de> de::Deserialize<'de> for PxSize {
+        fn deserialize<D: de::Deserializer<'de>>(de: D) -> Result<PxSize, D::Error> {
+            struct Visitor;
+            impl<'de> de::Visitor<'de> for Visitor {
+                type Value = PxSize;
+
+                fn expecting(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
+                    write!(fmt, "a font size with suffix px, mm, in or pt")
+                }
+
+                fn visit_str<E: de::Error>(self, s: &str) -> Result<PxSize, E> {
+                    PxSize::from_str(s).map_err(de::Error::custom)
+                }
+            }
+
+            de.deserialize_str(Visitor)
+        }
+    }
+
+    impl ser::Serialize for FontSize {
+        fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+            ser.serialize_str(&self.to_string())
+        }
+    }
+
+    impl<'de> de::Deserialize<'de> for FontSize {
+        fn deserialize<D: de::Deserializer<'de>>(de: D) -> Result<FontSize, D::Error> {
+            struct Visitor;
+            impl<'de> de::Visitor<'de> for Visitor {
+                type Value = FontSize;
+
+                fn expecting(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
+                    write!(fmt, "a font size with suffix px, mm, in or pt")
+                }
+
+                fn visit_str<E: de::Error>(self, s: &str) -> Result<FontSize, E> {
+                    FontSize::from_str(s).map_err(de::Error::custom)
                 }
             }
 
