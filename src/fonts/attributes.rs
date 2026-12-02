@@ -10,6 +10,7 @@
 
 use core::fmt;
 use easy_cast::Cast;
+use std::str::FromStr;
 
 /// Visual width of a font-- a relative change from the normal aspect
 /// ratio, typically in the 50% - 200% range.
@@ -382,9 +383,7 @@ impl FontStyle {
             }
         })
     }
-}
 
-impl FontStyle {
     /// Convert an `Oblique` payload to an angle in degrees.
     pub const fn oblique_degrees(angle: Option<i16>) -> f32 {
         if let Some(a) = angle {
@@ -429,6 +428,155 @@ impl From<FontStyle> for fontique::FontStyle {
             FontStyle::Oblique(slant) => {
                 fontique::FontStyle::Oblique(Some(FontStyle::oblique_degrees(slant)))
             }
+        }
+    }
+}
+
+/// Font size (virtual pixels)
+///
+/// This represents an unscaled font size, or more precisely virtual pixels per
+/// Em, where an Em is the body height of the typeface (roughly equivalent to
+/// the width of an `M`).
+///
+/// This type does not implement [`Default`]. `Self::from_px(16.0)` may be used
+/// as the "web default" size.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub struct PxSize(f32);
+
+impl PxSize {
+    /// Construct a new `PxSize`
+    ///
+    /// Units: virtual pixels per Em (i.e. line height in unscaled pixels).
+    ///
+    /// Note: this is equivalent to the macOS definition of "Point" size.
+    pub fn from_px(size: f32) -> Self {
+        PxSize(size)
+    }
+
+    /// Convert from a "Point" size
+    ///
+    /// Units are Points-per-Em.
+    ///
+    /// "Points" are a traditional measure of font size. We use the Desktop
+    /// Publishing (DTP) Point standard: 1/72 of an inch. To convert to pixels,
+    /// we assume 96 dots-per-inch.
+    ///
+    /// Warning: this is not equivalent to the macOS "Point". Use
+    /// [`Self::from_px`] instead for that.
+    pub fn from_pt(pt: f32) -> Self {
+        Self(pt * (96.0 / 72.0))
+    }
+
+    /// Convert from inches
+    pub fn from_in(x: f32) -> Self {
+        Self(x * 96.0)
+    }
+
+    /// Convert from mm
+    pub fn from_mm(x: f32) -> Self {
+        Self(x * (96.0 / 25.4))
+    }
+
+    /// Get as unscaled pixels
+    pub fn as_px(self) -> f32 {
+        self.0
+    }
+
+    /// Convert to a Point size
+    pub fn as_pt(self) -> f32 {
+        self.0 * (72.0 / 96.0)
+    }
+
+    /// Convert to dots-per-Em (aka physical pixels)
+    pub fn as_dpem(self, scale_factor: f32) -> f32 {
+        self.0 * scale_factor
+    }
+}
+
+#[derive(thiserror::Error, Debug)]
+pub enum ParseSizeError {
+    #[error("no suffix found")]
+    NoSuffix,
+    #[error("invalid suffix")]
+    InvalidSuffix,
+    #[error(transparent)]
+    Parse(#[from] std::num::ParseFloatError),
+}
+
+/// Support parsing text
+///
+/// The following suffixes are supported, case sensitive:
+/// -   px: virtual pixels
+/// -   pt: Points
+/// -   mm: millimeters
+/// -   in: inches
+impl FromStr for PxSize {
+    type Err = ParseSizeError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let Some(b) = s.rfind(|c| char::is_ascii_lowercase(&c)) else {
+            return Err(ParseSizeError::NoSuffix);
+        };
+        let suffix = &s[b..];
+        let n = f32::from_str(s)?;
+
+        Ok(match suffix {
+            "px" => Self::from_px(n),
+            "mm" => Self::from_mm(n),
+            "in" => Self::from_in(n),
+            "pt" => Self::from_pt(n),
+            _ => return Err(ParseSizeError::InvalidSuffix),
+        })
+    }
+}
+
+/// Display as a pixel size (e.g. "16px")
+impl fmt::Display for PxSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}px", self.0)
+    }
+}
+
+/// Font size (relative or virtual pixels)
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub enum FontSize {
+    Absolute(PxSize),
+    /// This value may be multiplied by some (here unspecified) base or parent size
+    Relative(f32),
+}
+
+/// Support parsing text
+///
+/// The following suffixes are supported, case sensitive:
+/// -   px: virtual pixels
+/// -   pt: Points
+/// -   mm: millimeters
+/// -   in: inches
+/// -   %: relative to some other size, as a percentage
+impl FromStr for FontSize {
+    type Err = ParseSizeError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match PxSize::from_str(s) {
+            Ok(size) => Ok(Self::Absolute(size)),
+            Err(err) => {
+                if s.ends_with("%") {
+                    let end = s.len() - 1;
+                    let n = f32::from_str(&s[..end])?;
+                    Ok(Self::Relative(n * (1.0 / 100.0)))
+                } else {
+                    Err(err)
+                }
+            }
+        }
+    }
+}
+
+impl fmt::Display for FontSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Absolute(size) => size.fmt(f),
+            Self::Relative(size) => write!(f, "{}%", size * 100.0),
         }
     }
 }
