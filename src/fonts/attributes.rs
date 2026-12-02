@@ -464,7 +464,7 @@ impl PxSize {
     /// Warning: this is not equivalent to the macOS "Point". Use
     /// [`Self::from_px`] instead for that.
     pub fn from_pt(pt: f32) -> Self {
-        Self(pt * (96.0 / 72.0))
+        Self(pt * 4.0 / 3.0)
     }
 
     /// Convert from inches
@@ -474,7 +474,7 @@ impl PxSize {
 
     /// Convert from mm
     pub fn from_mm(x: f32) -> Self {
-        Self(x * (96.0 / 25.4))
+        Self(x * 96.0 / 25.4)
     }
 
     /// Get as unscaled pixels
@@ -484,7 +484,7 @@ impl PxSize {
 
     /// Convert to a Point size
     pub fn as_pt(self) -> f32 {
-        self.0 * (72.0 / 96.0)
+        self.0 * 0.75
     }
 
     /// Convert to dots-per-Em (aka physical pixels)
@@ -577,7 +577,7 @@ impl FromStr for FontSize {
                 if s.ends_with("%") {
                     let end = s.len() - 1;
                     let n = f32::from_str(&s[..end])?;
-                    Ok(Self::Relative(n * (1.0 / 100.0)))
+                    Ok(Self::Relative(n / 100.0))
                 } else {
                     Err(err)
                 }
