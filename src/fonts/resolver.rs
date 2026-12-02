@@ -13,8 +13,7 @@ use fontique::{
     SourceCache,
 };
 use log::debug;
-#[cfg(feature = "serde")]
-use serde::{Deserialize, Serialize};
+use smallvec::{SmallVec, smallvec};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::hash::{BuildHasher, Hash};
@@ -24,7 +23,7 @@ pub struct Resolver {
     collection: Collection,
     cache: SourceCache,
     /// Cached family selectors:
-    families: HashMap<FamilySelector, FamilySet>,
+    families: HashMap<FamilySelector, (FamilySet, usize)>,
 }
 
 impl Resolver {
@@ -50,12 +49,8 @@ impl Resolver {
     }
 
     /// Construct a [`FamilySelector`] for the given `families`
-    pub fn select_families<I, F>(&mut self, families: I) -> FamilySelector
-    where
-        I: IntoIterator<Item = F>,
-        F: Into<FamilyName>,
-    {
-        let mut set = FamilySet(families.into_iter().map(|f| f.into()).collect(), 0);
+    pub fn select_families(&mut self, families: FamilySet) -> FamilySelector {
+        let mut set = (families, 0usize);
         loop {
             let hash = self.families.hasher().hash_one(&set);
             let sel = FamilySelector(hash | (1 << 63));
@@ -77,26 +72,29 @@ impl Resolver {
 
     /// Resolve families from a [`FamilySelector`]
     ///
-    /// Returns an empty [`Vec`] on error.
-    pub fn resolve_families(&self, selector: &FamilySelector) -> Vec<FamilyName> {
+    /// Returns `None` on error. This should be impossible without unsafely
+    /// coercing invalid bit values into a [`FamilySelector`].
+    pub fn resolve_families(&self, selector: &FamilySelector) -> Option<FamilySet> {
         if let Some(gf) = selector.as_generic() {
-            vec![FamilyName::Generic(gf)]
+            Some(FamilySet(smallvec![FamilyName::Generic(gf)]))
         } else if let Some(set) = self.families.get(selector) {
-            set.0.clone()
+            Some(set.0.clone())
         } else {
-            vec![]
+            None
         }
     }
 }
 
 /// A family name
+///
+/// With the `serde` feature, this is represented as a string. Generic family
+/// names are recognized when deserializing, so a `Named` value matching a
+/// generic name will deserialize as `Generic`.
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum FamilyName {
     /// A family named with a `String`
     Named(String),
     /// A generic family
-    #[cfg_attr(feature = "serde", serde(with = "remote::GenericFamily"))]
     Generic(GenericFamily),
 }
 
@@ -115,13 +113,62 @@ impl<'a> From<&'a FamilyName> for QueryFamily<'a> {
     }
 }
 
+/// An ordered list of font families to select from.
+///
+/// With the `serde` feature, a single family is serialized as a string and
+/// zero or multiple families as an array of strings. Deserialization accepts
+/// either form and requires a self-describing format. Generic names are
+/// interpreted as in [`FamilyName`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct FamilySet(Vec<FamilyName>, usize);
+pub struct FamilySet(SmallVec<[FamilyName; 1]>);
+
+impl FamilySet {
+    /// Create a selector directly for a supported single generic family.
+    ///
+    /// Select generic families may be converted into a [`FamilySelector`]
+    /// directly. For other cases use [`Self::resolve_as_selector`].
+    pub fn try_as_selector(&self) -> Option<FamilySelector> {
+        if let [FamilyName::Generic(generic)] = self.0.as_slice() {
+            FamilySelector::try_from_generic(*generic)
+        } else {
+            None
+        }
+    }
+
+    /// Create a selector, using the supplied resolver when necessary.
+    pub fn resolve_as_selector(&self, resolver: &mut Resolver) -> FamilySelector {
+        self.try_as_selector()
+            .unwrap_or_else(|| resolver.select_families(self.clone()))
+    }
+
+    /// Iterate over family names
+    pub fn iter(&self) -> impl Iterator<Item = &FamilyName> {
+        self.0.iter()
+    }
+
+    /// Convert into a draining iterator
+    pub fn into_iter(self) -> impl Iterator<Item = FamilyName> {
+        self.0.into_iter()
+    }
+}
+
+impl From<FamilyName> for FamilySet {
+    fn from(family: FamilyName) -> Self {
+        FamilySet(SmallVec::from_buf([family]))
+    }
+}
+
+impl FromIterator<FamilyName> for FamilySet {
+    fn from_iter<I: IntoIterator<Item = FamilyName>>(iter: I) -> Self {
+        FamilySet(iter.into_iter().collect())
+    }
+}
 
 /// A (cached) family selector
 ///
-/// This may be constructed directly for some generic families; for other
-/// families use [`Resolver::select_families`].
+/// Select generic family variants are represented directly. Other font family
+/// sets are represented through a cached set in [`Resolver`]; construct
+/// instances through [`Resolver::select_families`].
 ///
 /// This is a small, `Copy` type (a newtype over `u64`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -151,6 +198,21 @@ impl FamilySelector {
 
     /// A particular style of Chinese characters that are between serif-style Song and cursive-style Kai forms. This style is often used for government documents.
     pub const FANG_SONG: FamilySelector = FamilySelector(12);
+
+    /// Convert a generic family to a selector, if supported directly.
+    pub fn try_from_generic(generic: GenericFamily) -> Option<Self> {
+        Some(match generic {
+            GenericFamily::Serif => Self::SERIF,
+            GenericFamily::SansSerif => Self::SANS_SERIF,
+            GenericFamily::Monospace => Self::MONOSPACE,
+            GenericFamily::Cursive => Self::CURSIVE,
+            GenericFamily::SystemUi => Self::SYSTEM_UI,
+            GenericFamily::Emoji => Self::EMOJI,
+            GenericFamily::Math => Self::MATH,
+            GenericFamily::FangSong => Self::FANG_SONG,
+            _ => return None,
+        })
+    }
 
     /// Convert to a [`GenericFamily`] where possible
     pub fn as_generic(self) -> Option<GenericFamily> {
@@ -263,7 +325,7 @@ impl FontSelector {
                 script, set, self.weight, self.width, self.style
             );
 
-            query.set_families(set.0.iter());
+            query.set_families(set.0.0.iter());
         }
 
         query.set_attributes(Attributes {
@@ -360,36 +422,73 @@ impl From<FamilySelector> for FontSelector {
     }
 }
 
-// See: https://serde.rs/remote-derive.html
-#[cfg(feature = "serde")]
-mod remote {
-    use serde::{Deserialize, Serialize};
-
-    #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
-    #[repr(u8)]
-    #[serde(remote = "fontique::GenericFamily")]
-    pub enum GenericFamily {
-        Serif = 0,
-        SansSerif = 1,
-        Monospace = 2,
-        Cursive = 3,
-        Fantasy = 4,
-        SystemUi = 5,
-        UiSerif = 6,
-        UiSansSerif = 7,
-        UiMonospace = 8,
-        UiRounded = 9,
-        Emoji = 10,
-        Math = 11,
-        FangSong = 12,
-    }
-}
-
 #[cfg(feature = "serde")]
 mod serde_impls {
     use super::*;
     use serde::{de, ser};
     use std::fmt;
+
+    fn family_name(name: String) -> FamilyName {
+        match GenericFamily::parse(&name) {
+            Some(generic) => FamilyName::Generic(generic),
+            None => FamilyName::Named(name),
+        }
+    }
+
+    impl ser::Serialize for FamilyName {
+        fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+            match self {
+                FamilyName::Named(name) => ser.serialize_str(name),
+                FamilyName::Generic(generic) => ser.collect_str(generic),
+            }
+        }
+    }
+
+    impl<'de> de::Deserialize<'de> for FamilyName {
+        fn deserialize<D: de::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+            let name = <String as de::Deserialize>::deserialize(de)?;
+            Ok(family_name(name))
+        }
+    }
+
+    impl ser::Serialize for FamilySet {
+        fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+            match self.0.as_slice() {
+                [family] => ser::Serialize::serialize(family, ser),
+                families => ser::Serialize::serialize(families, ser),
+            }
+        }
+    }
+
+    impl<'de> de::Deserialize<'de> for FamilySet {
+        fn deserialize<D: de::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+            struct Visitor;
+            impl<'de> de::Visitor<'de> for Visitor {
+                type Value = FamilySet;
+
+                fn expecting(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
+                    write!(fmt, "a family name or an array of family names")
+                }
+
+                fn visit_str<E: de::Error>(self, name: &str) -> Result<FamilySet, E> {
+                    Ok(FamilySet::from(family_name(name.to_owned())))
+                }
+
+                fn visit_seq<A: de::SeqAccess<'de>>(
+                    self,
+                    mut seq: A,
+                ) -> Result<FamilySet, A::Error> {
+                    let mut families = SmallVec::new();
+                    while let Some(family) = seq.next_element()? {
+                        families.push(family);
+                    }
+                    Ok(FamilySet(families))
+                }
+            }
+
+            de.deserialize_any(Visitor)
+        }
+    }
 
     impl ser::Serialize for FamilySelector {
         fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {

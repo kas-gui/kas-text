@@ -5,6 +5,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 -   Bump MSRV to 1.96.0 (#264)
+-   Serialize `FamilyName` as a string instead of a tagged enum; generic family names deserialize as `Generic`
+-   Add `FamilySelector::try_from_generic` (#160)
+-   Expose `FamilySet` and use directly in `Resolver` (#160)
+-   More concise serialization strategies for `FamilyName` and `FamilySet` (#160)
 
 ## [0.9.3] — 2026-02-16
 
