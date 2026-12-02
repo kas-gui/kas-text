@@ -27,10 +27,11 @@ use std::num::NonZeroUsize;
 /// [state of preparation][Forme#status-of-preparation] and will perform
 /// steps as required. To use this struct:
 /// ```
-/// use kas_text::{Text, Vec2};
+/// use kas_text::{Text, Vec2, fonts::PxSize};
 /// use std::path::Path;
 ///
-/// let mut text = Text::new("Hello, world!");
+/// let size = PxSize::from_px(16.0).scale_by(1.0);
+/// let mut text = Text::new("Hello, world!", size);
 /// text.set_bounds(Vec2(200.0, 50.0));
 /// text.prepare().unwrap();
 ///

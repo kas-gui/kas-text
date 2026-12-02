@@ -514,11 +514,12 @@ impl FromStr for PxSize {
     type Err = ParseSizeError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let Some(b) = s.rfind(|c| char::is_ascii_lowercase(&c)) else {
-            return Err(ParseSizeError::NoSuffix);
-        };
+        let mut b = s.len();
+        while b > 0 && s.as_bytes()[b - 1].is_ascii_lowercase() {
+            b -= 1
+        }
         let suffix = &s[b..];
-        let n = f32::from_str(s)?;
+        let n = f32::from_str(&s[..b])?;
 
         Ok(match suffix {
             "px" => Self::from_px(n),
@@ -616,7 +617,7 @@ pub struct Size(f32);
 impl Size {
     /// Whether this is considered a valid size
     pub fn is_valid(self) -> bool {
-        self.0.is_finite() && self.0 > 0.0
+        self.0.is_finite() && self.0 >= 0.0
     }
 
     /// Construct from dpem
