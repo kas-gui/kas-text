@@ -251,18 +251,12 @@ impl FamilySelector {
     }
 
     /// Parse a CSS-style family descriptor
+    ///
+    /// Supports the generic names of each generic variant named here (e.g.
+    /// `serif` for [`Self::SERIF`]); parsing trims whitespace and is case
+    /// insensitive.
     pub fn parse_generic(name: &str) -> Option<Self> {
-        Some(match name.trim() {
-            "serif" => Self::SERIF,
-            "sans-serif" => Self::SANS_SERIF,
-            "monospace" => Self::MONOSPACE,
-            "cursive" => Self::CURSIVE,
-            "system-ui" => Self::SYSTEM_UI,
-            "emoji" => Self::EMOJI,
-            "math" => Self::MATH,
-            "fangsong" => Self::FANG_SONG,
-            _ => return None,
-        })
+        GenericFamily::parse(name).and_then(Self::try_from_generic)
     }
 }
 
