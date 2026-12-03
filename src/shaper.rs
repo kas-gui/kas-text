@@ -271,25 +271,23 @@ pub(crate) fn shape(
         breaks.reverse();
     }
 
-    let mut glyphs = vec![];
-    let mut no_space_end = 0.0;
-    let mut caret = 0.0;
-
     let face = fonts::library().get_face(face_id);
     let dpu = face.dpu(input.size);
     let sf = face.scale_by_dpu(dpu);
 
-    if input.size.is_valid() {
+    let (mut glyphs, mut no_space_end, caret) = if input.size.is_valid() {
         #[cfg(feature = "shaping")]
-        let r = shape_harfrust(sf.clone(), input, range, &mut breaks);
-
+        {
+            shape_harfrust(sf.clone(), input, range, &mut breaks)
+        }
         #[cfg(not(feature = "shaping"))]
-        let r = shape_simple(sf.clone(), input, range, &mut breaks);
-
-        glyphs = r.0;
-        no_space_end = r.1;
-        caret = r.2;
-    }
+        {
+            shape_simple(sf.clone(), input, range, &mut breaks)
+        }
+    } else {
+        breaks.clear();
+        (vec![], 0.0, 0.0)
+    };
 
     if input.level.is_rtl() {
         // With RTL text, no_space_end means start_no_space; recalculate

@@ -623,7 +623,7 @@ pub struct Size(f32);
 impl Size {
     /// Whether this is considered a valid size
     pub fn is_valid(self) -> bool {
-        self.0.is_finite() && self.0 >= 0.0
+        self.0.is_finite() && self.0 > 0.0
     }
 
     /// Construct from dpem
