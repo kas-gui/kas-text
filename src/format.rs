@@ -7,7 +7,8 @@
 
 #![allow(deprecated)]
 
-use crate::{FontToken, fonts::FontSelector};
+use crate::FontToken;
+use crate::fonts::{FontSelector, Size};
 use std::fmt::Debug; // for doc-links
 
 mod plain;
@@ -63,7 +64,7 @@ pub trait FormattableText: std::cmp::PartialEq {
     /// These tokens are used to select the font and font size.
     /// Each text object has a configured
     /// [font size][crate::Text::set_font_size] and [`FontSelector`]; these
-    /// values are passed as a reference (`dpem` and `font`).
+    /// values are passed as a reference (`size` and `font`).
     ///
     /// The iterator is expected to yield a non-empty stream of tokens such that
     /// the first [`FontToken::start`] value is `0` and remaining `start` values
@@ -71,11 +72,11 @@ pub trait FormattableText: std::cmp::PartialEq {
     /// `self.as_str().len()` and at `char` boundaries (i.e. an index value
     /// returned by [`str::char_indices`]. In case the returned iterator is
     /// empty or the first [`FontToken::start`] value is greater than zero the
-    /// reference `dpem` and `font` values are used.
+    /// reference `size` and `font` values are used.
     ///
     /// Any changes to the result of this method require full re-preparation of
     /// text since this affects run breaking and font resolution.
-    fn font_tokens(&self, dpem: f32, font: FontSelector) -> impl Iterator<Item = FontToken>;
+    fn font_tokens(&self, size: Size, font: FontSelector) -> impl Iterator<Item = FontToken>;
 
     /// Return the sequence of effect tokens
     ///
@@ -99,8 +100,8 @@ impl<F: FormattableText + ?Sized> FormattableText for &F {
         F::as_str(self)
     }
 
-    fn font_tokens(&self, dpem: f32, font: FontSelector) -> impl Iterator<Item = FontToken> {
-        F::font_tokens(self, dpem, font)
+    fn font_tokens(&self, size: Size, font: FontSelector) -> impl Iterator<Item = FontToken> {
+        F::font_tokens(self, size, font)
     }
 
     fn effect_tokens(&self) -> &[(u32, Self::Effect)] {

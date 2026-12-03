@@ -9,7 +9,7 @@ use super::Forme;
 #[allow(unused)]
 use crate::Status;
 use crate::conv::{to_u32, to_usize};
-use crate::fonts::{self, FaceId, FontSelector, NoFontMatch};
+use crate::fonts::{self, FaceId, FontSelector, NoFontMatch, Size};
 use crate::util::{AnalyzedText, ends_with_hard_break, icu_script_as_raw_tag};
 use crate::{Direction, FontToken, Range, shaper, shaper::GlyphRun};
 use icu_properties::CodePointMapData;
@@ -164,7 +164,7 @@ impl<'a> Appender<'a> {
         &mut self,
         range: impl std::ops::RangeBounds<usize>,
         font: FontSelector,
-        dpem: f32,
+        size: Size,
     ) -> Result<&mut Self, NoFontMatch> {
         let l = match range.start_bound() {
             Bound::Included(x) => *x,
@@ -176,7 +176,7 @@ impl<'a> Appender<'a> {
             Bound::Excluded(x) => *x,
             Bound::Unbounded => self.text.len(),
         };
-        self.forme.push_text_range(&self.text, l..h, font, dpem)?;
+        self.forme.push_text_range(&self.text, l..h, font, size)?;
         Ok(self)
     }
 }
@@ -283,28 +283,28 @@ impl Forme {
         mut font_tokens: impl Iterator<Item = FontToken>,
         imply_empty_final_line: bool,
     ) -> Result<(), NoFontMatch> {
-        let (mut dpem, mut font) = read_initial_token(&mut font_tokens);
+        let (mut size, mut font) = read_initial_token(&mut font_tokens);
 
         let mut start = 0;
         for token in font_tokens {
             let end = to_usize(token.start);
-            self.push_text_range(text, start..end, font, dpem)?;
+            self.push_text_range(text, start..end, font, size)?;
 
             start = end;
-            dpem = token.dpem;
+            size = token.size;
             font = token.font;
         }
 
         let len = text.len();
         if start < len || len == 0 {
-            self.push_text_range(text, start..len, font, dpem)?;
+            self.push_text_range(text, start..len, font, size)?;
         }
 
         // Following a hard break we have an implied empty line.
         if imply_empty_final_line && ends_with_hard_break(text) {
             let input = shaper::Input {
                 text,
-                dpem,
+                size,
                 base_level: text.default_level(),
                 level: text.default_level(),
                 script: Script::Unknown,
@@ -359,13 +359,13 @@ impl Forme {
         text: &AnalyzedText<'_>,
         range: std::ops::Range<usize>,
         font: FontSelector,
-        dpem: f32,
+        size: Size,
     ) -> Result<(), NoFontMatch> {
         let starting_para_i = text.find_paragraph(range.start);
 
         let mut input = shaper::Input {
             text,
-            dpem,
+            size,
             base_level: text
                 .paragraph(starting_para_i)
                 .map(|p| p.level)
@@ -524,13 +524,13 @@ impl Forme {
     }
 }
 
-fn read_initial_token(iter: &mut impl Iterator<Item = FontToken>) -> (f32, FontSelector) {
-    let Some(FontToken { start, dpem, font }) = iter.next() else {
+fn read_initial_token(iter: &mut impl Iterator<Item = FontToken>) -> (Size, FontSelector) {
+    let Some(FontToken { start, size, font }) = iter.next() else {
         debug_assert!(false, "iterator font_tokens is empty");
-        return (16.0, FontSelector::default());
+        return (Size::from_dpem(16.0), FontSelector::default());
     };
     debug_assert_eq!(start, 0, "iterator font_tokens does not start at 0");
-    (dpem, font)
+    (size, font)
 }
 
 fn is_real(script: Script) -> bool {
@@ -682,7 +682,7 @@ mod test {
     fn test_breaking(text: &str, dir: Direction, expected: Expected) {
         let fonts = iter::once(FontToken {
             start: 0,
-            dpem: 16.0,
+            size: Size::from_dpem(16.0),
             font: Default::default(),
         });
 

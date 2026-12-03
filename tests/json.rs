@@ -4,11 +4,13 @@
 use fontique::GenericFamily;
 use kas_text::Vec2;
 use kas_text::fonts::{
-    FamilyName, FamilySelector, FamilySet, FontSelector, FontStyle, FontWeight, FontWidth,
+    FamilyName, FamilySelector, FamilySet, FontSelector, FontSize, FontStyle, FontWeight,
+    FontWidth, PxSize,
 };
 use serde::{de::Deserialize, ser::Serialize};
 use std::cmp::PartialEq;
 use std::fmt::Debug;
+use std::str::FromStr;
 
 fn test<X: Debug + PartialEq + Serialize + for<'a> Deserialize<'a>>(x: X, t: &str) {
     match serde_json::to_string(&x) {
@@ -152,4 +154,25 @@ fn family_sets() {
     );
     assert!(serde_json::from_str::<FamilySet>("123").is_err());
     assert!(serde_json::from_str::<FamilySet>("[\"serif\", 123]").is_err());
+}
+
+#[test]
+fn px_size() {
+    let size = PxSize::from_px(16.0);
+    assert_eq!(size.to_string(), "16px");
+    assert_eq!(PxSize::from_str("16px"), Ok(size));
+    assert_eq!(PxSize::from_str("12pt"), Ok(size));
+    assert_eq!(PxSize::from_str("1in"), Ok(size * 6.0));
+    assert_eq!(PxSize::from_str("25.4mm"), Ok(size * 6.0));
+    assert_eq!(size.scale_by(1.5).dpem(), 24.0);
+}
+
+#[test]
+fn font_size() {
+    let base = PxSize::from_px(16.0);
+    assert_eq!(FontSize::from_str("16px"), Ok(base.into()));
+    let half = FontSize::Relative(0.5);
+    assert_eq!(FontSize::from_str("50%"), Ok(half));
+    assert_eq!(half.as_px(base), base * 0.5);
+    assert_eq!(half.scale_by(base, 1.5).dpem(), 12.0);
 }

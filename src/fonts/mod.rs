@@ -10,38 +10,12 @@
 //!
 //! ### Font sizes
 //!
-//! Typically, font sizes are specified in "Points". Several other units and
-//! measures come into play here. Lets start with those dating back to the
-//! early printing press:
-//!
-//! -   1 *Point* = 1/72 inch (~0.35mm), by the usual DTP standard
-//! -   1 *Em* is the width of a capital `M` (inclusive of margin) in a font
-//! -   The *point size* of a font refers to the number of *points* per *em*
-//!     in this font
-//!
-//! Thus, with a "12 point font", one 'M' occupies 12/72 of an inch on paper.
-//!
-//! In digital typography, one must translate to/from pixel sizes. Here we have:
-//!
-//! -   DPI (Dots Per Inch) is the number of pixels per inch
-//! -   A *scale factor* is a measure of the number of pixels relative to a
-//!     standard DPI, usually 96
-//!
-//! We introduce two measures used by this library:
-//!
-//! -   DPP (Dots Per Point): `dpp = dpi / 72 = scale_factor × (96 / 72)`
-//! -   DPEM (Dots Per Em): `dpem = point_size × dpp`
-//!
-//! Warning: on MacOS and Apple systems, a *point* sometimes refers to a
-//! (virtual) pixel, yielding `dpp = 1` (or `dpp = 2` on Retina screens, or
-//! something else entirely on iPhones). On any system, DPI/DPP/scale factor
-//! values may be set according to the user's taste rather than physical
-//! measurements.
-//!
-//! Finally, note that digital font files have an internally defined unit
-//! known as the *font unit*. We introduce one final unit:
-//!
-//! -   [`crate::DPU`]: pixels per font unit
+//! Font sizes are represented as follows:
+//! - [`PxSize`]: a size in virtual pixels (e.g. `16px`); this is
+//!   serializable and convertible to and from physical sizes (assumes 96 DPI)
+//! - [`FontSize`]: either a [`PxSize`] or a relative size; this is serializable
+//! - [`Size`]: a size in physical pixels, aka "dpem" (dots-per-Em)
+//! - [`DPU`](crate::DPU): pixels per internal font unit
 
 mod attributes;
 mod face;
@@ -49,7 +23,7 @@ mod library;
 mod resolver;
 mod scaled;
 
-pub use attributes::{FontStyle, FontWeight, FontWidth};
+pub use attributes::*;
 pub use face::Face;
 pub use fontique::GenericFamily;
 pub use library::{FaceId, FontLibrary, NoFontMatch, library};

@@ -10,6 +10,7 @@
 
 use core::fmt;
 use easy_cast::Cast;
+use std::{ops::Mul, str::FromStr};
 
 /// Visual width of a font-- a relative change from the normal aspect
 /// ratio, typically in the 50% - 200% range.
@@ -382,9 +383,7 @@ impl FontStyle {
             }
         })
     }
-}
 
-impl FontStyle {
     /// Convert an `Oblique` payload to an angle in degrees.
     pub const fn oblique_degrees(angle: Option<i16>) -> f32 {
         if let Some(a) = angle {
@@ -433,6 +432,220 @@ impl From<FontStyle> for fontique::FontStyle {
     }
 }
 
+/// Font size (virtual pixels)
+///
+/// This represents an unscaled font size, or more precisely virtual pixels per
+/// Em, where an Em is the body height of the typeface (roughly equivalent to
+/// the width of an `M`).
+///
+/// This type does not implement [`Default`]. `Self::from_px(16.0)` may be used
+/// as the "web default" size.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub struct PxSize(f32);
+
+impl PxSize {
+    /// Construct a new `PxSize`
+    ///
+    /// Units: virtual pixels per Em (i.e. line height in unscaled pixels).
+    ///
+    /// Note: this is equivalent to the macOS definition of "Point" size.
+    pub fn from_px(size: f32) -> Self {
+        PxSize(size)
+    }
+
+    /// Convert from a "Point" size
+    ///
+    /// Units are Points-per-Em.
+    ///
+    /// "Points" are a traditional measure of font size. We use the Desktop
+    /// Publishing (DTP) Point standard: 1/72 of an inch. To convert to pixels,
+    /// we assume 96 dots-per-inch.
+    ///
+    /// Warning: this is not equivalent to the macOS "Point". Use
+    /// [`Self::from_px`] instead for that.
+    pub fn from_pt(pt: f32) -> Self {
+        Self(pt * 4.0 / 3.0)
+    }
+
+    /// Convert from inches
+    pub fn from_in(x: f32) -> Self {
+        Self(x * 96.0)
+    }
+
+    /// Convert from mm
+    pub fn from_mm(x: f32) -> Self {
+        Self(x * 96.0 / 25.4)
+    }
+
+    /// Get as unscaled pixels
+    pub fn as_px(self) -> f32 {
+        self.0
+    }
+
+    /// Convert to a Point size
+    pub fn as_pt(self) -> f32 {
+        self.0 * 0.75
+    }
+
+    /// Convert to dots-per-Em (aka physical pixels)
+    pub fn scale_by(self, scale_factor: f32) -> Size {
+        Size(self.0 * scale_factor)
+    }
+}
+
+#[derive(thiserror::Error, Debug, PartialEq, Eq)]
+pub enum ParseSizeError {
+    #[error("no suffix found")]
+    NoSuffix,
+    #[error("invalid suffix")]
+    InvalidSuffix,
+    #[error(transparent)]
+    Parse(#[from] std::num::ParseFloatError),
+}
+
+/// Support parsing text
+///
+/// The following suffixes are supported, case sensitive:
+/// -   px: virtual pixels
+/// -   pt: Points
+/// -   mm: millimeters
+/// -   in: inches
+impl FromStr for PxSize {
+    type Err = ParseSizeError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut b = s.len();
+        while b > 0 && s.as_bytes()[b - 1].is_ascii_lowercase() {
+            b -= 1
+        }
+        let suffix = &s[b..];
+        let n = f32::from_str(&s[..b])?;
+
+        Ok(match suffix {
+            "px" => Self::from_px(n),
+            "mm" => Self::from_mm(n),
+            "in" => Self::from_in(n),
+            "pt" => Self::from_pt(n),
+            _ => return Err(ParseSizeError::InvalidSuffix),
+        })
+    }
+}
+
+/// Display as a pixel size (e.g. "16px")
+impl fmt::Display for PxSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}px", self.0)
+    }
+}
+
+impl Mul<f32> for PxSize {
+    type Output = Self;
+    fn mul(self, rhs: f32) -> Self {
+        PxSize(self.0 * rhs)
+    }
+}
+
+/// Font size (relative or virtual pixels)
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub enum FontSize {
+    Absolute(PxSize),
+    /// This value may be multiplied by some (here unspecified) base or parent size
+    Relative(f32),
+}
+
+impl From<PxSize> for FontSize {
+    fn from(size: PxSize) -> Self {
+        FontSize::Absolute(size)
+    }
+}
+
+/// Support parsing text
+///
+/// The following suffixes are supported, case sensitive:
+/// -   px: virtual pixels
+/// -   pt: Points
+/// -   mm: millimeters
+/// -   in: inches
+/// -   %: relative to some other size, as a percentage
+impl FromStr for FontSize {
+    type Err = ParseSizeError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match PxSize::from_str(s) {
+            Ok(size) => Ok(Self::Absolute(size)),
+            Err(err) => {
+                if s.ends_with("%") {
+                    let end = s.len() - 1;
+                    let n = f32::from_str(&s[..end])?;
+                    Ok(Self::Relative(n / 100.0))
+                } else {
+                    Err(err)
+                }
+            }
+        }
+    }
+}
+
+impl fmt::Display for FontSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Absolute(size) => size.fmt(f),
+            Self::Relative(size) => write!(f, "{}%", size * 100.0),
+        }
+    }
+}
+
+impl FontSize {
+    /// Convert to a virtual pixel size, using the given `base` size for relative variants
+    pub fn as_px(self, base: PxSize) -> PxSize {
+        match self {
+            Self::Absolute(size) => size,
+            Self::Relative(rel) => base * rel,
+        }
+    }
+
+    /// Convert to dots-per-Em (aka physical pixels), using the given `base` size
+    pub fn scale_by(self, base: PxSize, scale_factor: f32) -> Size {
+        self.as_px(base).scale_by(scale_factor)
+    }
+}
+
+/// Scaled font size aka "dpem"
+///
+/// Units: dots (i.e. physical pixels) per Em, also known as "dpem".
+///
+/// This type should not normally be serialized or constructed directly: it is
+/// recommended to specify sizes using [`FontSize`] or [`PxSize`] then convert
+/// using [`PxSize::scale_by`].
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub struct Size(f32);
+
+impl Size {
+    /// Whether this is considered a valid size
+    pub fn is_valid(self) -> bool {
+        self.0.is_finite() && self.0 > 0.0
+    }
+
+    /// Construct from dpem
+    ///
+    /// It is recommended to scale a [`PxSize`] or [`FontSize`] instead.
+    pub fn from_dpem(dpem: f32) -> Self {
+        Size(dpem)
+    }
+
+    /// Get the raw value (dpem)
+    pub fn dpem(self) -> f32 {
+        self.0
+    }
+}
+
+impl Mul<f32> for Size {
+    type Output = Self;
+    fn mul(self, rhs: f32) -> Self {
+        Size(self.0 * rhs)
+    }
+}
+
 #[cfg(feature = "serde")]
 mod serde_impls {
     use super::*;
@@ -440,7 +653,7 @@ mod serde_impls {
 
     impl ser::Serialize for FontWidth {
         fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-            ser.serialize_str(&format!("{}", self))
+            ser.serialize_str(&self.to_string())
         }
     }
 
@@ -466,7 +679,7 @@ mod serde_impls {
 
     impl ser::Serialize for FontWeight {
         fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-            ser.serialize_str(&format!("{}", self))
+            ser.serialize_str(&self.to_string())
         }
     }
 
@@ -492,7 +705,7 @@ mod serde_impls {
 
     impl ser::Serialize for FontStyle {
         fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-            ser.serialize_str(&format!("{}", self))
+            ser.serialize_str(&self.to_string())
         }
     }
 
@@ -509,6 +722,56 @@ mod serde_impls {
                 fn visit_str<E: de::Error>(self, s: &str) -> Result<FontStyle, E> {
                     FontStyle::parse(s)
                         .ok_or_else(|| de::Error::invalid_value(de::Unexpected::Str(s), &self))
+                }
+            }
+
+            de.deserialize_str(Visitor)
+        }
+    }
+
+    impl ser::Serialize for PxSize {
+        fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+            ser.serialize_str(&self.to_string())
+        }
+    }
+
+    impl<'de> de::Deserialize<'de> for PxSize {
+        fn deserialize<D: de::Deserializer<'de>>(de: D) -> Result<PxSize, D::Error> {
+            struct Visitor;
+            impl<'de> de::Visitor<'de> for Visitor {
+                type Value = PxSize;
+
+                fn expecting(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
+                    write!(fmt, "a font size with suffix px, mm, in or pt")
+                }
+
+                fn visit_str<E: de::Error>(self, s: &str) -> Result<PxSize, E> {
+                    PxSize::from_str(s).map_err(de::Error::custom)
+                }
+            }
+
+            de.deserialize_str(Visitor)
+        }
+    }
+
+    impl ser::Serialize for FontSize {
+        fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+            ser.serialize_str(&self.to_string())
+        }
+    }
+
+    impl<'de> de::Deserialize<'de> for FontSize {
+        fn deserialize<D: de::Deserializer<'de>>(de: D) -> Result<FontSize, D::Error> {
+            struct Visitor;
+            impl<'de> de::Visitor<'de> for Visitor {
+                type Value = FontSize;
+
+                fn expecting(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
+                    write!(fmt, "a font size with suffix px, mm, in or pt")
+                }
+
+                fn visit_str<E: de::Error>(self, s: &str) -> Result<FontSize, E> {
+                    FontSize::from_str(s).map_err(de::Error::custom)
                 }
             }
 

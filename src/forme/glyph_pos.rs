@@ -7,7 +7,7 @@
 
 use super::Forme;
 use crate::conv::to_usize;
-use crate::fonts::{self, FaceId, ScaledFace};
+use crate::fonts::{self, FaceId, ScaledFace, Size};
 use crate::{Glyph, Range, Vec2, shaper};
 use std::fmt::Debug;
 
@@ -121,11 +121,9 @@ impl<'a, E: Copy + Default> GlyphRun<'a, E> {
     }
 
     /// Get the font size for this run
-    ///
-    /// Units are dots-per-Em (see [crate::fonts]).
     #[inline]
-    pub fn dpem(&self) -> f32 {
-        self.run.dpem
+    pub fn size(&self) -> Size {
+        self.run.size
     }
 
     /// Get the [`ScaledFace`] for this run

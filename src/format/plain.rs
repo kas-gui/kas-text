@@ -6,7 +6,8 @@
 //! Implementations for plain text
 
 use super::FormattableText;
-use crate::{FontToken, fonts::FontSelector};
+use crate::FontToken;
+use crate::fonts::{FontSelector, Size};
 
 impl FormattableText for str {
     type Effect = ();
@@ -17,9 +18,9 @@ impl FormattableText for str {
     }
 
     #[inline]
-    fn font_tokens(&self, dpem: f32, font: FontSelector) -> impl Iterator<Item = FontToken> {
+    fn font_tokens(&self, size: Size, font: FontSelector) -> impl Iterator<Item = FontToken> {
         let start = 0;
-        std::iter::once(FontToken { start, dpem, font })
+        std::iter::once(FontToken { start, size, font })
     }
 
     #[inline]
@@ -37,9 +38,9 @@ impl FormattableText for String {
     }
 
     #[inline]
-    fn font_tokens(&self, dpem: f32, font: FontSelector) -> impl Iterator<Item = FontToken> {
+    fn font_tokens(&self, size: Size, font: FontSelector) -> impl Iterator<Item = FontToken> {
         let start = 0;
-        std::iter::once(FontToken { start, dpem, font })
+        std::iter::once(FontToken { start, size, font })
     }
 
     #[inline]

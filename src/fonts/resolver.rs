@@ -77,10 +77,8 @@ impl Resolver {
     pub fn resolve_families(&self, selector: &FamilySelector) -> Option<FamilySet> {
         if let Some(gf) = selector.as_generic() {
             Some(FamilySet(smallvec![FamilyName::Generic(gf)]))
-        } else if let Some(set) = self.families.get(selector) {
-            Some(set.0.clone())
         } else {
-            None
+            self.families.get(selector).map(|set| set.0.clone())
         }
     }
 }
@@ -140,21 +138,17 @@ impl FamilySet {
         self.try_as_selector()
             .unwrap_or_else(|| resolver.select_families(self.clone()))
     }
-
-    /// Iterate over family names
-    pub fn iter(&self) -> impl Iterator<Item = &FamilyName> {
-        self.0.iter()
-    }
-
-    /// Convert into a draining iterator
-    pub fn into_iter(self) -> impl Iterator<Item = FamilyName> {
-        self.0.into_iter()
-    }
 }
 
 impl From<FamilyName> for FamilySet {
     fn from(family: FamilyName) -> Self {
         FamilySet(SmallVec::from_buf([family]))
+    }
+}
+
+impl From<GenericFamily> for FamilySet {
+    fn from(family: GenericFamily) -> Self {
+        FamilySet(SmallVec::from_buf([family.into()]))
     }
 }
 
@@ -164,11 +158,30 @@ impl FromIterator<FamilyName> for FamilySet {
     }
 }
 
+impl std::ops::Deref for FamilySet {
+    type Target = [FamilyName];
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl IntoIterator for FamilySet {
+    type Item = FamilyName;
+    type IntoIter = smallvec::IntoIter<[FamilyName; 1]>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+
 /// A (cached) family selector
 ///
 /// Select generic family variants are represented directly. Other font family
 /// sets are represented through a cached set in [`Resolver`]; construct
 /// instances through [`Resolver::select_families`].
+///
+/// While with feature `serde` this type does support serialization, it is
+/// limited to support for a single generic font family. It is thus recommended
+/// to resolve a [`FamilySet`] and serialize that instead.
 ///
 /// This is a small, `Copy` type (a newtype over `u64`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -245,18 +258,12 @@ impl FamilySelector {
     }
 
     /// Parse a CSS-style family descriptor
+    ///
+    /// Supports the generic names of each generic variant named here (e.g.
+    /// `serif` for [`Self::SERIF`]); parsing trims whitespace and is case
+    /// insensitive.
     pub fn parse_generic(name: &str) -> Option<Self> {
-        Some(match name.trim() {
-            "serif" => Self::SERIF,
-            "sans-serif" => Self::SANS_SERIF,
-            "monospace" => Self::MONOSPACE,
-            "cursive" => Self::CURSIVE,
-            "system-ui" => Self::SYSTEM_UI,
-            "emoji" => Self::EMOJI,
-            "math" => Self::MATH,
-            "fangsong" => Self::FANG_SONG,
-            _ => return None,
-        })
+        GenericFamily::parse(name).and_then(Self::try_from_generic)
     }
 }
 
@@ -274,6 +281,10 @@ impl Default for FamilySelector {
 ///
 /// This can be converted [from](From) a [`FamilySelector`], selecting the
 /// default styles.
+///
+/// While with feature `serde` this type does support serialization, it is
+/// limited to support for a single generic font family. It is thus recommended
+/// to resolve a [`FamilySet`] and serialize that instead.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub struct FontSelector {
     /// Family selector
@@ -372,43 +383,71 @@ impl FontSelector {
 
     /// Parse a CSS-style selector
     ///
-    /// Format support is similar to [`Self::format_css`].
+    /// Format support is similar to [`Self::format_css`]:
+    ///
+    /// -   An optional style (see [`FontStyle::parse`])
+    /// -   An optional weight (
     ///
     /// Does not (yet) support non-generic font families.
-    /// TODO: write a nicer parser with real error detection!
-    pub fn parse_css(s: &str) -> Option<Self> {
-        let mut weight = FontWeight::NORMAL;
-        let mut width = FontWidth::NORMAL;
-        let mut style = FontStyle::Normal;
+    pub fn parse_css(s: &str) -> Result<Self, &'static str> {
+        let mut weight = None;
+        let mut width = None;
+        let mut style = None;
         let mut last_is_oblique = false;
+        let mut family = None;
+
         for part in s.split_ascii_whitespace() {
+            if family.is_some() {
+                // We don't (currently) support non-generic or multiple families
+                return Err("extra content after family");
+            }
+
             if last_is_oblique {
+                last_is_oblique = false;
                 // Special case: oblique may be followed by a numeric specifier in degrees
                 if part.ends_with("deg") {
-                    style = FontStyle::parse(&format!("oblique {part}"))
-                        .expect("failed to parse oblique angle");
+                    style = Some(
+                        FontStyle::parse(&format!("oblique {part}"))
+                            .ok_or("failed to parse oblique angle")?,
+                    );
+
+                    continue;
                 }
-                last_is_oblique = false;
-            } else if let Some(v) = FontStyle::parse(part) {
-                style = v;
-                if style == FontStyle::Oblique(None) {
+            }
+
+            if style.is_none()
+                && let Some(v) = FontStyle::parse(part)
+            {
+                if v == FontStyle::Oblique(None) {
                     last_is_oblique = true;
                 }
-            } else if let Some(v) = FontWeight::parse(part) {
-                weight = v;
-            } else if let Some(v) = FontWidth::parse(part) {
-                width = v;
+                style = Some(v);
+            } else if weight.is_none()
+                && let Some(v) = FontWeight::parse(part)
+            {
+                weight = Some(v);
+            } else if width.is_none()
+                && let Some(v) = FontWidth::parse(part)
+            {
+                width = Some(v);
             } else {
-                let family = FamilySelector::parse_generic(part)?;
-                return Some(FontSelector {
-                    family,
-                    weight,
-                    width,
-                    style,
-                });
+                family = FamilySelector::parse_generic(part);
+                if family.is_none() {
+                    return Err("not a supported generic family");
+                }
             }
         }
-        None
+
+        let Some(family) = family else {
+            return Err("missing family name");
+        };
+
+        Ok(FontSelector {
+            family,
+            weight: weight.unwrap_or(FontWeight::NORMAL),
+            width: width.unwrap_or(FontWidth::NORMAL),
+            style: style.unwrap_or(FontStyle::Normal),
+        })
     }
 }
 
@@ -513,7 +552,6 @@ mod serde_impls {
                 }
 
                 fn visit_str<E: de::Error>(self, s: &str) -> Result<FamilySelector, E> {
-                    // TODO: support non-generic font families
                     FamilySelector::parse_generic(s)
                         .ok_or_else(|| de::Error::invalid_value(de::Unexpected::Str(s), &self))
                 }
@@ -546,8 +584,7 @@ mod serde_impls {
                 }
 
                 fn visit_str<E: de::Error>(self, s: &str) -> Result<FontSelector, E> {
-                    FontSelector::parse_css(s)
-                        .ok_or_else(|| de::Error::invalid_value(de::Unexpected::Str(s), &self))
+                    FontSelector::parse_css(s).map_err(de::Error::custom)
                 }
             }
 
