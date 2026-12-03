@@ -546,11 +546,20 @@ impl Mul<f32> for PxSize {
 }
 
 /// Font size (relative or virtual pixels)
+///
+/// The default value is `Relative(1.0)`.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub enum FontSize {
+    /// A specified size
     Absolute(PxSize),
-    /// This value may be multiplied by some (here unspecified) base or parent size
+    /// A multiplier, relative to some (here unspecified) baseline
     Relative(f32),
+}
+
+impl Default for FontSize {
+    fn default() -> Self {
+        FontSize::Relative(1.0)
+    }
 }
 
 impl From<PxSize> for FontSize {
