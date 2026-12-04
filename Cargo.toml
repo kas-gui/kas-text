@@ -40,7 +40,7 @@ text = ["dep:bitflags"]
 [dependencies]
 easy-cast = "0.7.0"
 bitflags = { version = "2.4.2", optional = true }
-smallvec = "1.6.1"
+smallvec = { version = "1.6.1", features = ["const_new"] }
 tinyvec = { version = "1.9.0", features = ["alloc"] }
 unicode-bidi = "0.3.4"
 unicode-bidi-mirroring = "0.4.0"

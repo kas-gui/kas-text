@@ -121,6 +121,26 @@ impl<'a> From<&'a FamilyName> for QueryFamily<'a> {
 pub struct FamilySet(SmallVec<[FamilyName; 1]>);
 
 impl FamilySet {
+    /// An empty family set
+    ///
+    /// It is not recommended to use an empty set to select fonts, but an empty
+    /// set may be useful as a placeholder.
+    pub const EMPTY: Self = FamilySet(SmallVec::new_const());
+
+    /// Test whether the set is empty
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// If the set has a single entry, return it
+    ///
+    /// This is a common case, and it may be desirable to serialize it specially.
+    ///
+    /// Returns `None` when multiple entries are contained.
+    pub fn get_single(&self) -> Option<&FamilyName> {
+        (self.0.len() == 1).then_some(self.0.get(0)).flatten()
+    }
+
     /// Create a selector directly for a supported single generic family.
     ///
     /// Select generic families may be converted into a [`FamilySelector`]
