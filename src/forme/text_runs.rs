@@ -13,12 +13,9 @@ use crate::fonts::{self, FaceId, FontSelector, NoFontMatch, Size};
 use crate::util::{AnalyzedText, ends_with_hard_break, icu_script_as_raw_tag};
 use crate::{Direction, FontToken, Range, shaper, shaper::GlyphRun};
 use icu_properties::CodePointMapData;
-use icu_properties::props::{
-    BinaryProperty, DefaultIgnorableCodePoint, EmojiModifier, EmojiPresentation, RegionalIndicator,
-    Script,
-};
-use icu_segmenter::LineSegmenter;
+use icu_properties::props::{BinaryProperty, DefaultIgnorableCodePoint, Script};
 use icu_segmenter::options::{LineBreakStrictness, LineBreakWordOption};
+use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
 use std::ops::Bound;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -362,6 +359,7 @@ impl Forme {
         size: Size,
     ) -> Result<(), NoFontMatch> {
         let starting_para_i = text.find_paragraph(range.start);
+        let ranged_text = &text[range.clone()];
 
         let mut input = shaper::Input {
             text,
@@ -379,23 +377,21 @@ impl Forme {
         let mut start = range.start;
 
         let segmenter = LineSegmenter::new_auto(text.lb_opts);
-        let mut break_iter = segmenter.segment_str(&input.text[range.clone()]);
+        let mut break_iter = segmenter.segment_str(ranged_text);
         let mut next_break = break_iter.next();
 
         let mut first_real = None;
-        let mut emoji_state = EmojiState::None;
-        let mut emoji_start = 0;
-        let mut emoji_end = 0;
-
         let mut last_is_control = false;
         let mut last_is_htab = false;
         let mut non_control_end = 0;
 
-        for (sub_index, c) in input.text[range.clone()]
-            .char_indices()
-            .chain(std::iter::once((range.len(), '\0')))
-        {
+        let segmenter = GraphemeClusterSegmenter::new();
+        for sub_index in segmenter.segment_str(ranged_text) {
             let text_index = sub_index + range.start;
+            let c = text
+                .get(text_index..)
+                .and_then(|s| s.chars().next())
+                .unwrap_or('\0');
 
             // Handling for control chars
             if !last_is_control {
@@ -412,56 +408,19 @@ impl Forme {
                 next_break = break_iter.next();
             }
 
-            let script = CodePointMapData::<Script>::new().get(c);
-
-            let emoji_break = emoji_state.advance(c);
-            let mut new_emoji_start = emoji_start;
-            let mut is_emoji = false;
-            let prohibit_break = match emoji_break {
-                EmojiBreak::None => false,
-                EmojiBreak::Start => {
-                    require_break = true;
-                    new_emoji_start = text_index;
-                    false
-                }
-                EmojiBreak::Prohibit => {
-                    emoji_end = text_index;
-                    true
-                }
-                EmojiBreak::End => {
-                    require_break = true;
-                    emoji_end = text_index;
-                    debug_assert!(emoji_end > emoji_start);
-                    is_emoji = true;
-                    false
-                }
-                EmojiBreak::Restart => {
-                    require_break = true;
-                    emoji_end = text_index;
-                    new_emoji_start = text_index;
-                    debug_assert!(emoji_end > emoji_start);
-                    is_emoji = true;
-                    false
-                }
-                EmojiBreak::Error => {
-                    is_emoji = emoji_end > emoji_start;
-                    require_break = is_emoji;
-                    false
-                }
-            };
-
             // Force end of current run?
             require_break |= text
                 .level(text_index)
                 .map(|level| level != input.level)
                 .unwrap_or(true);
 
+            let script = CodePointMapData::<Script>::new().get(c);
             if is_real(script) && script != input.script {
                 require_break |= is_real(input.script);
             }
 
             let is_end = text_index == range.end;
-            if is_end || !prohibit_break && (hard_break || require_break) {
+            if is_end || (hard_break || require_break) {
                 let special = match () {
                     _ if hard_break => RunSpecial::HardBreak,
                     _ if last_is_htab => RunSpecial::HTab,
@@ -469,14 +428,11 @@ impl Forme {
                     _ => RunSpecial::NoBreak,
                 };
 
-                if is_emoji {
-                    let range = (emoji_start..emoji_end).into();
+                let range = (start..non_control_end).into();
+                if script == Script::SymbolsEmoji {
                     let face = emoji_face_id(&input.text[range])?;
                     self.push_run(shaper::shape(input, range, face, breaks, special));
                 } else {
-                    // NOTE: the range may be empty; we need it anyway (unless
-                    // we modify the last run's special property).
-                    let range = (start..non_control_end).into();
                     self.select_font_and_push_run(font, input, range, breaks, special, first_real)?;
                 };
                 first_real = None;
@@ -512,7 +468,6 @@ impl Forme {
 
             last_is_control = is_control;
             last_is_htab = is_htab;
-            emoji_start = new_emoji_start;
         }
 
         Ok(())
@@ -542,131 +497,6 @@ fn emoji_face_id(text: &str) -> Result<FaceId, NoFontMatch> {
     let script = fontique::Script::from_bytes(icu_script_as_raw_tag(Script::SymbolsEmoji));
     let font = fonts.select_font(&FontSelector::EMOJI, script, text);
     font.map(|font_id| fonts.first_face_for(font_id))
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum EmojiBreak {
-    /// Not an Emoji
-    None,
-    /// Start of an Emoji sequence
-    Start,
-    /// Mid Emoji sequence, valid
-    Prohibit,
-    /// End of a valid Emoji sequence
-    End,
-    /// End of one Emoji and start of another
-    Restart,
-    /// Error; revert to last known good index
-    Error,
-}
-
-#[allow(clippy::upper_case_acronyms)]
-enum EmojiState {
-    None,
-    RI1,
-    RI2,
-    Emoji,
-    EMod,
-    VarSelector,
-    TagModifier,
-    ZWJ,
-}
-
-impl EmojiState {
-    /// Advance the emoji state machine
-    ///
-    /// Returns whether a break should occur before `c`.
-    fn advance(&mut self, c: char) -> EmojiBreak {
-        // Reference: https://unicode.org/reports/tr51/#EBNF_and_Regex
-        #[allow(non_snake_case)]
-        fn end_unless_ZWJ(c: char, b: &mut EmojiBreak) -> EmojiState {
-            if c == '\u{200D}' {
-                EmojiState::ZWJ
-            } else {
-                *b = EmojiBreak::End;
-                EmojiState::None
-            }
-        }
-        let mut b = EmojiBreak::None;
-        *self = match *self {
-            EmojiState::None => {
-                if RegionalIndicator::for_char(c) {
-                    b = EmojiBreak::Start;
-                    EmojiState::RI1
-                } else if EmojiPresentation::for_char(c) {
-                    b = EmojiBreak::Start;
-                    EmojiState::Emoji
-                } else {
-                    EmojiState::None
-                }
-            }
-            EmojiState::RI1 => {
-                if RegionalIndicator::for_char(c) {
-                    b = EmojiBreak::Prohibit;
-                    EmojiState::RI2
-                } else {
-                    b = EmojiBreak::Error;
-                    EmojiState::None
-                }
-            }
-            EmojiState::RI2 => end_unless_ZWJ(c, &mut b),
-            EmojiState::Emoji => {
-                if EmojiModifier::for_char(c) {
-                    EmojiState::EMod
-                } else if c == '\u{FE0F}' {
-                    EmojiState::VarSelector
-                } else if ('\u{E0020}'..='\u{E007E}').contains(&c) {
-                    EmojiState::TagModifier
-                } else if c == '\u{200D}' {
-                    EmojiState::ZWJ
-                } else {
-                    b = EmojiBreak::End;
-                    EmojiState::None
-                }
-            }
-            EmojiState::EMod => end_unless_ZWJ(c, &mut b),
-            EmojiState::VarSelector => {
-                if c == '\u{20E3}' {
-                    end_unless_ZWJ(c, &mut b)
-                } else {
-                    b = EmojiBreak::End;
-                    EmojiState::None
-                }
-            }
-            EmojiState::TagModifier => {
-                if ('\u{E0020}'..='\u{E007E}').contains(&c) {
-                    EmojiState::TagModifier
-                } else if c == '\u{E007F}' {
-                    end_unless_ZWJ(c, &mut b)
-                } else {
-                    b = EmojiBreak::Error;
-                    EmojiState::None
-                }
-            }
-            EmojiState::ZWJ => {
-                if RegionalIndicator::for_char(c) {
-                    EmojiState::RI1
-                } else if EmojiPresentation::for_char(c) {
-                    EmojiState::Emoji
-                } else {
-                    b = EmojiBreak::Error;
-                    EmojiState::None
-                }
-            }
-        };
-        if b == EmojiBreak::End {
-            *self = if RegionalIndicator::for_char(c) {
-                b = EmojiBreak::Restart;
-                EmojiState::RI1
-            } else if EmojiPresentation::for_char(c) {
-                b = EmojiBreak::Restart;
-                EmojiState::Emoji
-            } else {
-                EmojiState::None
-            };
-        }
-        b
-    }
 }
 
 /// Warning: test results may depend on system fonts
