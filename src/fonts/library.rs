@@ -347,6 +347,12 @@ impl FontLibrary {
             Ok(fonts.push_font(font, sel_hash))
         }
     }
+
+    /// Resolve an emoji font for `text`
+    pub(crate) fn emoji_face_id(&self, text: &str) -> Result<FaceId, NoFontMatch> {
+        let font = self.select_font(&FontSelector::EMOJI, Script::SymbolsEmoji, text);
+        font.map(|font_id| self.first_face_for(font_id))
+    }
 }
 
 /// Face management
