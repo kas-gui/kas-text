@@ -539,7 +539,7 @@ fn is_real(script: Script) -> bool {
 
 fn emoji_face_id(text: &str) -> Result<FaceId, NoFontMatch> {
     let fonts = fonts::library();
-    let script = fontique::Script::from_bytes(icu_script_as_raw_tag(Script::Common));
+    let script = fontique::Script::from_bytes(icu_script_as_raw_tag(Script::SymbolsEmoji));
     let font = fonts.select_font(&FontSelector::EMOJI, script, text);
     font.map(|font_id| fonts.first_face_for(font_id))
 }
