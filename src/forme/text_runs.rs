@@ -12,6 +12,7 @@ use crate::conv::{to_u32, to_usize};
 use crate::fonts::{self, FaceId, FontSelector, NoFontMatch, Size};
 use crate::util::{AnalyzedText, ends_with_hard_break, icu_script_as_raw_tag};
 use crate::{Direction, FontToken, Range, shaper, shaper::GlyphRun};
+#[cfg_attr(test, allow(unused_imports))]
 use icu_properties::props::{self, BinaryProperty, Script};
 use icu_properties::{CodePointMapData, CodePointSetData};
 use icu_segmenter::options::{LineBreakStrictness, LineBreakWordOption};
@@ -182,7 +183,7 @@ impl Forme {
     /// Resolve font face and shape run
     ///
     /// This may sub-divide text as required to find matching fonts.
-    #[cfg_attr(test, allow(unused_mut))]
+    #[cfg_attr(test, allow(unused_mut, unused_variables))]
     fn select_font_and_push_run(
         &mut self,
         font: FontSelector,
@@ -213,17 +214,28 @@ impl Forme {
         let mut face = preferred_face;
 
         let mut start = 0;
-        #[cfg_attr(test, allow(unused_variables))]
-        for (index, c) in text.char_indices() {
-            if props::DefaultIgnorableCodePoint::for_char(c) {
-                continue;
-            }
 
-            // HACK: disable font-fallback breaking in tests to get repeatable results
-            #[cfg(not(test))]
-            if let Some(new_face) = fonts.face_for_char(font_id, Some(preferred_face), c)
-                && new_face != face
-            {
+        // HACK: disable font-fallback breaking in tests to get repeatable results
+        #[cfg(not(test))]
+        {
+            let segmenter = GraphemeClusterSegmenter::new();
+            for index in segmenter.segment_str(text) {
+                let c = text
+                    .get(index..)
+                    .and_then(|s| s.chars().next())
+                    .unwrap_or('\0');
+
+                if props::DefaultIgnorableCodePoint::for_char(c) {
+                    continue;
+                }
+
+                let Some(new_face) = fonts
+                    .face_for_char(font_id, Some(preferred_face), c)
+                    .filter(|new_face| *new_face != face)
+                else {
+                    continue;
+                };
+
                 let index = to_u32(index);
                 if index > start {
                     let sub_range = Range {
