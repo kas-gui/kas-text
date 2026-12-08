@@ -12,8 +12,8 @@ use crate::conv::{to_u32, to_usize};
 use crate::fonts::{self, FaceId, FontSelector, NoFontMatch, Size};
 use crate::util::{AnalyzedText, ends_with_hard_break, icu_script_as_raw_tag};
 use crate::{Direction, FontToken, Range, shaper, shaper::GlyphRun};
-use icu_properties::CodePointMapData;
-use icu_properties::props::{BinaryProperty, DefaultIgnorableCodePoint, Script};
+use icu_properties::props::{self, BinaryProperty, Script};
+use icu_properties::{CodePointMapData, CodePointSetData};
 use icu_segmenter::options::{LineBreakStrictness, LineBreakWordOption};
 use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
 use std::ops::Bound;
@@ -215,7 +215,7 @@ impl Forme {
         let mut start = 0;
         #[cfg_attr(test, allow(unused_variables))]
         for (index, c) in text.char_indices() {
-            if DefaultIgnorableCodePoint::for_char(c) {
+            if props::DefaultIgnorableCodePoint::for_char(c) {
                 continue;
             }
 
@@ -358,6 +358,9 @@ impl Forme {
         font: FontSelector,
         size: Size,
     ) -> Result<(), NoFontMatch> {
+        let script_map = CodePointMapData::<Script>::new();
+        let emoji_presentation = CodePointSetData::new::<props::EmojiPresentation>();
+
         let starting_para_i = text.find_paragraph(range.start);
         let ranged_text = &text[range.clone()];
 
@@ -414,9 +417,17 @@ impl Forme {
                 .map(|level| level != input.level)
                 .unwrap_or(true);
 
-            let script = CodePointMapData::<Script>::new().get(c);
-            if is_real(script) && script != input.script {
-                require_break |= is_real(input.script);
+            let script = if emoji_presentation.contains(c) {
+                Script::SymbolsEmoji
+            } else {
+                script_map.get(c)
+            };
+            if script != input.script
+                && (is_real(script) && is_real(input.script)
+                    || is_emoji(script)
+                    || is_emoji(input.script))
+            {
+                require_break = true;
             }
 
             let is_end = text_index == range.end;
@@ -428,8 +439,9 @@ impl Forme {
                     _ => RunSpecial::NoBreak,
                 };
 
-                let range = (start..non_control_end).into();
-                if script == Script::SymbolsEmoji {
+                // let range = (start..non_control_end).into();
+                let range: Range = (start..non_control_end).into();
+                if is_emoji(input.script) {
                     let face = emoji_face_id(&input.text[range])?;
                     self.push_run(shaper::shape(input, range, face, breaks, special));
                 } else {
@@ -490,6 +502,10 @@ fn read_initial_token(iter: &mut impl Iterator<Item = FontToken>) -> (Size, Font
 
 fn is_real(script: Script) -> bool {
     !matches!(script, Script::Common | Script::Unknown | Script::Inherited)
+}
+
+fn is_emoji(script: Script) -> bool {
+    script == Script::SymbolsEmoji
 }
 
 fn emoji_face_id(text: &str) -> Result<FaceId, NoFontMatch> {
