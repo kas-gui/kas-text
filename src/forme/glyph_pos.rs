@@ -308,7 +308,7 @@ impl Forme {
         };
 
         // We don't care too much about performance: use a naive search strategy
-        'a: for run_part in &self.wrapped_runs {
+        'a: for run_part in self.wrapped_runs.iter() {
             if index > to_usize(run_part.text_end) {
                 continue;
             }
