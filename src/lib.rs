@@ -30,6 +30,7 @@ pub mod fonts;
 #[cfg(feature = "text")]
 pub mod format;
 mod forme;
+mod one_vec;
 mod run_forme;
 pub(crate) mod shaper;
 #[cfg(feature = "text")]
