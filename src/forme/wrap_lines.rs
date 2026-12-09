@@ -14,8 +14,8 @@ use crate::one_vec::OneVec;
 use crate::shaper::{GlyphRun, PartMetrics};
 use crate::{Align, Range, Vec2};
 use core::f32;
-use smallvec::SmallVec;
 use std::num::NonZeroUsize;
+use tinyvec::TinyVec;
 use unicode_bidi::{LTR_LEVEL, Level};
 
 #[derive(Clone, Debug, Default)]
@@ -630,7 +630,7 @@ impl PartAccumulator for LineAdder {
 
         let line_is_rtl = base_level.is_rtl();
         let spare = self.align_width - line_len;
-        let mut is_gap = SmallVec::<[bool; 16]>::new();
+        let mut is_gap = TinyVec::<[bool; 16]>::new();
         let mut per_gap = 0.0;
         let mut caret = match self.h_align {
             Align::Default if line_is_rtl => spare,
