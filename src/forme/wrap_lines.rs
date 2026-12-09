@@ -542,6 +542,7 @@ impl PartAccumulator for LineAdder {
         if !self.lines.is_empty() {
             self.vcaret += line_gap.max(self.line_gap);
         }
+        let top = self.vcaret;
         self.vcaret += ascent;
         self.line_gap = line_gap;
 
@@ -736,7 +737,6 @@ impl PartAccumulator for LineAdder {
         // TODO: should we change this, e.g. for visual-order navigation?
         self.wrapped_runs[line_start..].sort_by_key(|run| run.text_end);
 
-        let top = self.vcaret - ascent;
         self.vcaret -= descent;
         // Vertically align lines to the nearest pixel (improves rendering):
         self.vcaret = self.vcaret.round();

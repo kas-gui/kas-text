@@ -36,6 +36,9 @@ pub use data::Vec2;
 mod forme;
 pub use forme::*;
 
+mod run_forme;
+pub use run_forme::RunForme;
+
 pub mod fonts;
 #[cfg(feature = "text")]
 pub mod format;
