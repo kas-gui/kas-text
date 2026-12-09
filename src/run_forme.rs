@@ -11,6 +11,59 @@ use icu_properties::{CodePointMapData, props::Script};
 use icu_properties::{CodePointSetData, props};
 use unicode_bidi::LTR_LEVEL;
 
+#[derive(Clone, Debug)]
+enum GlyphStore {
+    One(Glyph),
+    Many(Vec<Glyph>),
+}
+
+impl From<Vec<Glyph>> for GlyphStore {
+    fn from(mut glyphs: Vec<Glyph>) -> Self {
+        if glyphs.len() == 1 {
+            GlyphStore::One(glyphs.remove(0))
+        } else {
+            GlyphStore::Many(glyphs)
+        }
+    }
+}
+
+enum GlyphStoreIter<'a> {
+    One(&'a Glyph),
+    Many(&'a [Glyph]),
+}
+
+impl<'a> Iterator for GlyphStoreIter<'a> {
+    type Item = &'a Glyph;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let next;
+        match self {
+            GlyphStoreIter::One(g) => {
+                next = *g;
+                *self = GlyphStoreIter::Many(&[]);
+            }
+            GlyphStoreIter::Many(s) => {
+                if let Some(g) = s.get(0) {
+                    next = g;
+                    *self = GlyphStoreIter::Many(&s[1..]);
+                } else {
+                    return None;
+                }
+            }
+        }
+        Some(next)
+    }
+}
+
+impl GlyphStore {
+    fn iter(&self) -> impl Iterator<Item = &Glyph> {
+        match self {
+            Self::One(g) => GlyphStoreIter::One(&g),
+            Self::Many(v) => GlyphStoreIter::Many(&v[..]),
+        }
+    }
+}
+
 /// A display for a single run of glyphs
 ///
 /// This is essentially a cut-down [`Forme`], omitting support for run breaking
@@ -20,7 +73,7 @@ use unicode_bidi::LTR_LEVEL;
 #[derive(Clone, Debug)]
 pub struct RunForme {
     /// Sequence of all glyphs, in left-to-right order
-    glyphs: Vec<Glyph>,
+    glyphs: GlyphStore,
 
     /// Font face identifier
     face_id: FaceId,
@@ -36,7 +89,7 @@ pub struct RunForme {
 impl Default for RunForme {
     fn default() -> Self {
         RunForme {
-            glyphs: vec![],
+            glyphs: GlyphStore::Many(vec![]),
             face_id: FaceId::from(0),
             size: Size::from_dpem(0.0),
             dpu: DPU(0.0),
@@ -100,7 +153,7 @@ impl RunForme {
             }
         }
 
-        self.glyphs = run.glyphs;
+        self.glyphs = run.glyphs.into();
         self.face_id = run.face_id;
         self.size = run.size;
         self.dpu = run.dpu;
