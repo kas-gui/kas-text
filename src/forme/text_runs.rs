@@ -10,7 +10,7 @@ use super::Forme;
 use crate::Status;
 use crate::conv::{to_u32, to_usize};
 use crate::fonts::{self, FaceId, FontSelector, NoFontMatch, Size};
-use crate::util::{AnalyzedText, ends_with_hard_break, icu_script_as_raw_tag};
+use crate::util::{AnalyzedText, ends_with_hard_break};
 use crate::{Direction, FontToken, Range, shaper, shaper::GlyphRun};
 #[cfg_attr(test, allow(unused_imports))]
 use icu_properties::props::{self, BinaryProperty, Script};
@@ -194,9 +194,8 @@ impl Forme {
         first_real: Option<char>,
     ) -> Result<(), NoFontMatch> {
         let fonts = fonts::library();
-        let script = fontique::Script::from_bytes(icu_script_as_raw_tag(input.script));
         let text = &input.text[range.to_std()];
-        let font_id = fonts.select_font(&font, script, text)?;
+        let font_id = fonts.select_font(&font, input.script, text)?;
 
         // Find a font face
         let mut face_id = None;
@@ -522,8 +521,7 @@ fn is_emoji(script: Script) -> bool {
 
 fn emoji_face_id(text: &str) -> Result<FaceId, NoFontMatch> {
     let fonts = fonts::library();
-    let script = fontique::Script::from_bytes(icu_script_as_raw_tag(Script::SymbolsEmoji));
-    let font = fonts.select_font(&FontSelector::EMOJI, script, text);
+    let font = fonts.select_font(&FontSelector::EMOJI, Script::SymbolsEmoji, text);
     font.map(|font_id| fonts.first_face_for(font_id))
 }
 

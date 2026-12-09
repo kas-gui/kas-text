@@ -7,7 +7,9 @@
 
 use super::{Face, FontSelector, Resolver};
 use crate::conv::{to_u32, to_usize};
-use fontique::{QueryStatus, Script, Synthesis};
+use crate::util::icu_script_as_raw_tag;
+use fontique::{QueryStatus, Synthesis};
+use icu_properties::props::Script;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use thiserror::Error;
@@ -273,6 +275,7 @@ impl FontLibrary {
             }
         };
 
+        let script = fontique::Script::from_bytes(icu_script_as_raw_tag(script));
         selector.select(&mut resolver, script, |qf| {
             if log::log_enabled!(log::Level::Debug) {
                 families.push(qf.family);
