@@ -10,10 +10,10 @@ use super::{Forme, RunSpecial};
 use crate::Status;
 use crate::conv::{to_u32, to_usize};
 use crate::fonts::{self, FontLibrary};
+use crate::one_vec::OneVec;
 use crate::shaper::{GlyphRun, PartMetrics};
 use crate::{Align, Range, Vec2};
 use core::f32;
-use smallvec::SmallVec;
 use std::num::NonZeroUsize;
 use tinyvec::TinyVec;
 use unicode_bidi::{LTR_LEVEL, Level};
@@ -338,10 +338,10 @@ impl Forme {
     /// This is a low-level method which can be used for alignment in some
     /// cases. Cost is `O(w)` where `w` is the number of wrapped runs.
     pub fn apply_offset(&mut self, offset: Vec2) {
-        for run in &mut self.wrapped_runs {
+        for run in self.wrapped_runs.iter_mut() {
             run.offset += offset;
         }
-        for line in &mut self.lines {
+        for line in self.lines.iter_mut() {
             line.top += offset.1;
             line.bottom += offset.1;
         }
@@ -361,7 +361,7 @@ impl Forme {
     /// thus simplifying horizontal scrolling.
     pub fn ensure_non_negative_alignment(&mut self) {
         if self.l_bound < 0.0 {
-            for run in &mut self.wrapped_runs {
+            for run in self.wrapped_runs.iter_mut() {
                 run.offset.0 -= self.l_bound;
             }
             self.l_bound = 0.0;
@@ -424,9 +424,9 @@ struct PartInfo {
 }
 
 struct LineAdder {
-    wrapped_runs: TinyVec<[RunPart; 1]>,
+    wrapped_runs: OneVec<RunPart>,
     parts: Vec<PartInfo>,
-    lines: TinyVec<[Line; 1]>,
+    lines: OneVec<Line>,
     line_gap: f32,
     l_bound: f32,
     r_bound: f32,
@@ -542,6 +542,7 @@ impl PartAccumulator for LineAdder {
         if !self.lines.is_empty() {
             self.vcaret += line_gap.max(self.line_gap);
         }
+        let top = self.vcaret;
         self.vcaret += ascent;
         self.line_gap = line_gap;
 
@@ -629,7 +630,7 @@ impl PartAccumulator for LineAdder {
 
         let line_is_rtl = base_level.is_rtl();
         let spare = self.align_width - line_len;
-        let mut is_gap = SmallVec::<[bool; 16]>::new();
+        let mut is_gap = TinyVec::<[bool; 16]>::new();
         let mut per_gap = 0.0;
         let mut caret = match self.h_align {
             Align::Default if line_is_rtl => spare,
@@ -736,7 +737,6 @@ impl PartAccumulator for LineAdder {
         // TODO: should we change this, e.g. for visual-order navigation?
         self.wrapped_runs[line_start..].sort_by_key(|run| run.text_end);
 
-        let top = self.vcaret - ascent;
         self.vcaret -= descent;
         // Vertically align lines to the nearest pixel (improves rendering):
         self.vcaret = self.vcaret.round();

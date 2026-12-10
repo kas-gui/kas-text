@@ -23,30 +23,27 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![allow(text_direction_codepoint_in_literal)]
 
-mod env;
-pub use env::*;
-
 mod conv;
-pub use conv::{DPU, DecorationMetrics};
-
 mod data;
-use data::Range;
-pub use data::Vec2;
-
-mod forme;
-pub use forme::*;
-
+mod env;
 pub mod fonts;
 #[cfg(feature = "text")]
 pub mod format;
-
+mod forme;
+mod one_vec;
+mod run_forme;
+pub(crate) mod shaper;
 #[cfg(feature = "text")]
 mod text;
+mod util;
+
+pub use conv::{DPU, DecorationMetrics};
+use data::Range;
+pub use data::Vec2;
+pub use env::*;
+pub use forme::*;
+pub use run_forme::RunForme;
+pub use shaper::{Glyph, GlyphId};
 #[cfg(feature = "text")]
 pub use text::*;
-
-mod util;
 pub use util::{FontToken, LineBreakBytes, LineRanges, Lines, Status};
-
-pub(crate) mod shaper;
-pub use shaper::{Glyph, GlyphId};

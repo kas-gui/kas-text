@@ -8,12 +8,12 @@
 //! Many items are copied from font-kit to avoid any public dependency.
 
 use super::{FontStyle, FontWeight, FontWidth};
+use crate::one_vec::{IntoIter, OneVec};
 use fontique::{
     Attributes, Collection, FamilyId, GenericFamily, QueryFamily, QueryFont, QueryStatus, Script,
     SourceCache,
 };
 use log::debug;
-use smallvec::{SmallVec, smallvec};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::hash::{BuildHasher, Hash};
@@ -76,7 +76,7 @@ impl Resolver {
     /// coercing invalid bit values into a [`FamilySelector`].
     pub fn resolve_families(&self, selector: &FamilySelector) -> Option<FamilySet> {
         if let Some(gf) = selector.as_generic() {
-            Some(FamilySet(smallvec![FamilyName::Generic(gf)]))
+            Some(FamilySet(FamilyName::Generic(gf).into()))
         } else {
             self.families.get(selector).map(|set| set.0.clone())
         }
@@ -118,14 +118,14 @@ impl<'a> From<&'a FamilyName> for QueryFamily<'a> {
 /// either form and requires a self-describing format. Generic names are
 /// interpreted as in [`FamilyName`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct FamilySet(SmallVec<[FamilyName; 1]>);
+pub struct FamilySet(OneVec<FamilyName>);
 
 impl FamilySet {
     /// An empty family set
     ///
     /// It is not recommended to use an empty set to select fonts, but an empty
     /// set may be useful as a placeholder.
-    pub const EMPTY: Self = FamilySet(SmallVec::new_const());
+    pub const EMPTY: Self = FamilySet(OneVec::new());
 
     /// Test whether the set is empty
     pub fn is_empty(&self) -> bool {
@@ -146,7 +146,7 @@ impl FamilySet {
     /// Select generic families may be converted into a [`FamilySelector`]
     /// directly. For other cases use [`Self::resolve_as_selector`].
     pub fn try_as_selector(&self) -> Option<FamilySelector> {
-        if let [FamilyName::Generic(generic)] = self.0.as_slice() {
+        if let [FamilyName::Generic(generic)] = &self.0[..] {
             FamilySelector::try_from_generic(*generic)
         } else {
             None
@@ -162,13 +162,14 @@ impl FamilySet {
 
 impl From<FamilyName> for FamilySet {
     fn from(family: FamilyName) -> Self {
-        FamilySet(SmallVec::from_buf([family]))
+        FamilySet(family.into())
     }
 }
 
 impl From<GenericFamily> for FamilySet {
     fn from(family: GenericFamily) -> Self {
-        FamilySet(SmallVec::from_buf([family.into()]))
+        let name: FamilyName = family.into();
+        FamilySet(name.into())
     }
 }
 
@@ -187,7 +188,7 @@ impl std::ops::Deref for FamilySet {
 
 impl IntoIterator for FamilySet {
     type Item = FamilyName;
-    type IntoIter = smallvec::IntoIter<[FamilyName; 1]>;
+    type IntoIter = IntoIter<FamilyName>;
     fn into_iter(self) -> Self::IntoIter {
         self.0.into_iter()
     }
@@ -512,7 +513,7 @@ mod serde_impls {
 
     impl ser::Serialize for FamilySet {
         fn serialize<S: ser::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-            match self.0.as_slice() {
+            match &self.0[..] {
                 [family] => ser::Serialize::serialize(family, ser),
                 families => ser::Serialize::serialize(families, ser),
             }
@@ -537,7 +538,7 @@ mod serde_impls {
                     self,
                     mut seq: A,
                 ) -> Result<FamilySet, A::Error> {
-                    let mut families = SmallVec::new();
+                    let mut families = OneVec::new();
                     while let Some(family) = seq.next_element()? {
                         families.push(family);
                     }

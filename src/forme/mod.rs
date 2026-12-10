@@ -8,9 +8,8 @@
 #[allow(unused)]
 use crate::Status;
 use crate::conv::to_usize;
+use crate::one_vec::OneVec;
 use crate::{Vec2, shaper};
-use smallvec::SmallVec;
-use tinyvec::TinyVec;
 
 mod glyph_pos;
 mod text_runs;
@@ -91,13 +90,13 @@ pub struct Forme {
     ///
     /// Frequently (especially for small labels) a single run represents the
     /// whole text. Complex texts may involve many runs.
-    runs: SmallVec<[shaper::GlyphRun; 1]>,
+    runs: OneVec<shaper::GlyphRun>,
     /// Contiguous runs, in logical order
     ///
     /// Within a line, runs may not be in visual order due to BIDI reversals.
-    wrapped_runs: TinyVec<[RunPart; 1]>,
+    wrapped_runs: OneVec<RunPart>,
     /// Visual (wrapped) lines, in visual and logical order
-    lines: TinyVec<[Line; 1]>,
+    lines: OneVec<Line>,
     l_bound: f32,
     r_bound: f32,
 }
@@ -106,11 +105,10 @@ pub struct Forme {
 #[test]
 fn size_of_elts() {
     use std::mem::size_of;
-    assert_eq!(size_of::<TinyVec<[u8; 0]>>(), 24);
     assert_eq!(size_of::<shaper::GlyphRun>(), 112);
     assert_eq!(size_of::<RunPart>(), 24);
     assert_eq!(size_of::<Line>(), 24);
-    assert_eq!(size_of::<Forme>(), 200);
+    assert_eq!(size_of::<Forme>(), 184);
 }
 
 impl Default for Forme {
